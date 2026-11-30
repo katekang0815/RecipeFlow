@@ -1,16 +1,17 @@
-Customized recipe app
+# RecipeFlow
 
-## Tech stack
+RecipeFlow is a personal iOS recipe app for keeping recipes from photos and pasted text in one place, each with a link back to its source if you add one. Take a photo of a recipe or choose one from your library, and the app reads its text on the device, in Korean or English. Each recipe has its own ingredients, steps, notes and source link, which you can edit right on the page.
 
-| Area | Choice |
-| --- | --- |
-| Language | Swift 5 |
-| UI | SwiftUI (`NavigationStack`, `PhotosPicker`) |
-| Storage | SwiftData (`Recipe`, `Ingredient`, `Step`) |
-| Text from photos | Vision (`VNRecognizeTextRequest`), on-device OCR |
-| Unit tests | Swift Testing |
-| UI tests | XCTest / XCUITest |
-| Tooling | Xcode 26.3, `xcodebuild` and `simctl` from the terminal |
-| Minimum OS | iOS 17 |
+## Tech Stack
 
-No third-party dependencies.
+- **Frontend:** Swift · SwiftUI · UIKit (rich text editing, camera, touch handling) · Canvas animation
+- **Text recognition:** Apple Vision OCR, on-device
+- **Data:** on-device only (SwiftData) - no accounts, no server, no third-party dependencies
+- **Testing:** Swift Testing (unit tests) · XCTest / XCUITest (UI tests)
+- **Platform:** iOS 17+ · built with Xcode
+
+## Key Features
+
+- **Photo to text** - Vision reads a recipe photo, and custom parsing puts step numbers back beside their text and splits the steps at those numbers, including formats such as `1.`, `(1)` and `①`.
+- **The editor** - each section is edited in place with bold, italic, underline, highlight colors, bulleted, dashed and numbered lists, and undo. A `UITextView` wrapped for SwiftUI provides the rich text, since the iOS 17 SwiftUI text field can't.
+- **The client** - a thumbnail grid with search, press-and-hold card actions and swipe-to-delete, plus an animated splash screen whose steam is drawn and animated in code.
