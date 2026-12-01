@@ -60,9 +60,33 @@ struct StepEditingTests {
         #expect(result.text == "1. \nMix the flour.\n2. Stir.\n3. \nBake.")
     }
 
-    @Test func returnIsAPlainLineBreakWhenThereIsNoStepYet() {
-        #expect(pressReturn("Mix it", " now") == nil)
+    @Test func returnInTextWithNoNumbersNumbersItsLines() throws {
+        let result = try #require(pressReturn("Mix it.\nBake it.", ""))
+        #expect(result.text == "1. Mix it.\n2. Bake it.\n3. ")
+        #expect(result.caret == result.text.count)
+        #expect(pressReturn("Mix it", " now")?.text == "1. Mix it\n2. now")
+    }
+
+    @Test func returnInEmptyTextIsAPlainLineBreak() {
         #expect(pressReturn("", "") == nil)
+    }
+
+    // MARK: Pasting
+
+    @Test func pastedLinesAreNumbered() {
+        #expect(StepEditing.numberingPaste(old: "", new: "Bake.\nChill.\nKeep.") == "1. Bake.\n2. Chill.\n3. Keep.")
+        #expect(StepEditing.numberingPaste(old: "", new: "3) Bake.\n4) Chill.") == "1. Bake.\n2. Chill.")
+    }
+
+    @Test func pastedLinesCountOnFromTheStepsThere() {
+        #expect(StepEditing.numberingPaste(old: "1. Mix.\n2. ", new: "1. Mix.\n2. Bake.\nChill.") == "1. Mix.\n2. Bake.\n3. Chill.")
+        #expect(StepEditing.numberingPaste(old: "1. Mix.\n", new: "1. Mix.\nBake.\nChill.") == "1. Mix.\n2. Bake.\n3. Chill.")
+    }
+
+    @Test func typingAndOneLinePastesAreNotRenumbered() {
+        #expect(StepEditing.numberingPaste(old: "Mix", new: "Mix\n") == nil)
+        #expect(StepEditing.numberingPaste(old: "Mi", new: "Mix") == nil)
+        #expect(StepEditing.numberingPaste(old: "1. ", new: "1. Bake it well.") == nil)
     }
 
     @Test func returnAboveTheFirstStepIsAPlainLineBreak() {

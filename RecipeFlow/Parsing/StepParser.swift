@@ -18,11 +18,17 @@ struct ParsedStep: Equatable {
 /// A number may also sit alone on its line, as a number in a circle does when a photo is read:
 /// the next line is then the step. Lines after a numbered line belong to its step, and a step is kept
 /// as one paragraph: its lines joined with spaces, with every symbol the text reader returned.
-/// A list of bullets or dashes (at least two lines, and no ordinary numbers in the text) counts too:
-/// each line is a step. Nothing else is looked for: no headers, ingredients or notes.
+/// A list of bullets, dashes or check marks (at least two lines, and no ordinary numbers in the text) counts
+/// too: each marked line starts a step. Text with no number or list in it is not refused: every line that has
+/// something on it is a step. Nothing else is looked for: no headers, ingredients or notes.
 enum StepParser {
     static func parse(_ text: String) -> [ParsedStep] {
         stepLines(in: text).map(makeStep)
+    }
+
+    /// Whether the text says itself where its steps start, with numbers or a list.
+    static func hasNumbers(_ text: String) -> Bool {
+        roles(of: normalizedLines(text)).contains { $0 != .text }
     }
 
     /// The text with its steps numbered one after another from `first`, whatever numbers it had.
@@ -40,8 +46,12 @@ enum StepParser {
     /// Each step as its lines, the number taken off the first.
     private static func stepLines(in text: String) -> [[String]] {
         let lines = normalizedLines(text)
+        let roles = roles(of: lines)
+        guard roles.contains(where: { $0 != .text }) else {
+            return withoutListMarks(lines).filter { !$0.isEmpty }.map { [$0] }
+        }
         var steps: [[String]] = []
-        for (line, role) in zip(lines, roles(of: lines)) {
+        for (line, role) in zip(lines, roles) {
             switch role {
             case .start(let rest): steps.append([rest])
             case .afterNumber: steps.append([line])
@@ -50,6 +60,18 @@ enum StepParser {
             }
         }
         return steps
+    }
+
+    /// Lines of a text with no numbers, each without a bullet, dash or check mark in front of it. A check mark
+    /// is often read from a photo as a "V": when two lines or more start that way, the "V" is taken off too.
+    static func withoutListMarks(_ lines: [String]) -> [String] {
+        let letterCheck = /[Vv]\s+(\p{Lu}.*|\p{Hangul}.*)/
+        let readAsLetters = lines.filter { $0.wholeMatch(of: letterCheck) != nil }.count >= 2
+        return lines.map { line in
+            if startsWithBullet(line) { return String(line.dropFirst()).trimmingCharacters(in: .whitespaces) }
+            if readAsLetters, let match = line.wholeMatch(of: letterCheck) { return String(match.1) }
+            return line
+        }
     }
 
     /// What each line of a text is, for finding where steps start.
@@ -171,11 +193,14 @@ enum StepParser {
 
     private static let bullets: Set<Character> = ["•", "·", "●", "○", "◦", "▪", "‣", "*"]
     private static let dashes: Set<Character> = ["-", "–", "—"]
+    /// ✔ ✓ ✅ ☑ √, also when written as an emoji.
+    private static let checks: Set<Unicode.Scalar> = ["\u{2714}", "\u{2713}", "\u{2705}", "\u{2611}", "\u{221A}"]
 
-    /// A bullet, or a dash with a space after it ("- Mix"; "-5°C" is not a list).
+    /// A bullet or check mark, or a dash with a space after it ("- Mix"; "-5°C" is not a list).
     private static func startsWithBullet(_ line: String) -> Bool {
         guard let first = line.first else { return false }
         if bullets.contains(first) { return true }
+        if let scalar = first.unicodeScalars.first, checks.contains(scalar) { return true }
         return dashes.contains(first) && line.dropFirst().first?.isWhitespace == true
     }
 

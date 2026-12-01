@@ -92,10 +92,25 @@ struct StepParserTests {
         ])
     }
 
-    @Test func textWithNoNumberIsNotSteps() {
+    @Test func textWithNoNumberIsAStepForEachLine() {
         #expect(steps("") == [])
-        #expect(steps("Mix it") == [])
-        #expect(steps("Mix it.\nBake it.\nCool it.") == [])
+        #expect(steps("  \n\n ") == [])
+        #expect(steps("Mix it") == ["Mix it"])
+        #expect(steps("Mix it.\n\nBake it.\nCool it.") == ["Mix it.", "Bake it.", "Cool it."])
+    }
+
+    @Test func aListOfCheckMarksIsStepsWithoutTheMarks() {
+        let text = "✔ Bake at 160°C (320°F) for 25 minutes.\n✔️ Chill the cream for at least 6 hours.\n✓ The cake keeps for 4–5 days."
+        #expect(steps(text) == [
+            "Bake at 160°C (320°F) for 25 minutes.",
+            "Chill the cream for at least 6 hours.",
+            "The cake keeps for 4–5 days.",
+        ])
+    }
+
+    @Test func checkMarksReadAsTheLetterVAreTakenOff() {
+        #expect(steps("V Bake it.\nv Chill it.") == ["Bake it.", "Chill it."])
+        #expect(steps("V Bake it.\nChill it.") == ["V Bake it.", "Chill it."], "one alone is left as it is")
     }
 
     @Test func textBeforeTheFirstNumberIsLeftOut() {
@@ -157,8 +172,8 @@ struct StepParserTests {
         #expect(steps("1. Roast.\n• Preheat the oven.\n* Slice the tips.\n2. Brown.") == ["Roast. • Preheat the oven. * Slice the tips.", "Brown."])
     }
 
-    @Test func oneBulletAloneIsNotAList() {
-        #expect(steps("• Preheat the oven.\nSlice the tips.") == [])
+    @Test func withOneBulletAloneEachLineIsAStep() {
+        #expect(steps("• Preheat the oven.\nSlice the tips.") == ["Preheat the oven.", "Slice the tips."])
     }
 
     @Test func aLetterInFrontOfAWordIsNotAStepOutsideACircleList() {
@@ -173,15 +188,15 @@ struct StepParserTests {
     }
 
     @Test func aDashWithNoSpaceIsNotAList() {
-        #expect(steps("-5°C is cold.\n-10°C is colder.") == [])
+        #expect(steps("-5°C is cold.\n-10°C is colder.") == ["-5°C is cold.", "-10°C is colder."])
     }
 
     @Test func dashesNextToOrdinaryNumbersStayInTheirStep() {
         #expect(steps("1. Roast.\n- Preheat the oven.\n- Slice the tips.\n2. Brown.") == ["Roast. - Preheat the oven. - Slice the tips.", "Brown."])
     }
 
-    @Test func oneDashLineIsNotAList() {
-        #expect(steps("- Preheat the oven.\nSlice the tips.") == [])
+    @Test func withOneDashLineEachLineIsAStep() {
+        #expect(steps("- Preheat the oven.\nSlice the tips.") == ["Preheat the oven.", "Slice the tips."])
     }
 
     @Test func aMixOfBulletsAndDashesIsOneList() {

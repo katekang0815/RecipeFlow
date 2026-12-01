@@ -22,14 +22,6 @@ struct SectionTextTests {
 
     // MARK: Steps
 
-    @Test func stepsStatusSpeaksUpOnlyWhenThereAreNoSteps() {
-        #expect(SectionText.stepsStatus("1. Mix.\n2. Bake.") == nil)
-        #expect(SectionText.stepsStatus("1. Mix.") == nil)
-        #expect(SectionText.stepsStatus("Mix it") == SectionText.noStepsMessage)
-        #expect(SectionText.noStepsMessage.hasPrefix("Only numbered steps are valid"))
-        #expect(SectionText.stepsStatus("  \n") == nil)
-    }
-
     // MARK: Adding a photo's text to a card
 
     @Test func aPhotoIsAddedAfterWhatIsThere() {
@@ -92,10 +84,13 @@ struct SectionTextTests {
         #expect(SectionText.appendingSteps("4. Mix.\n5. Bake.", to: "") == "1. Mix.\n2. Bake.")
     }
 
-    @Test func textWithNoNumberIsLeftAsItIs() {
-        // The screen does not add it: only numbered steps are valid.
-        #expect(SectionText.appendingSteps("Mix it.\nBake it.", to: "1. Mix.") == "1. Mix.\nMix it.\nBake it.")
-        #expect(StepParser.parse("Mix it.\nBake it.").isEmpty)
+    @Test func textWithNoNumberIsNumberedLineByLine() {
+        #expect(SectionText.appendingSteps("Cool it.\nServe it.", to: "1. Mix.") == "1. Mix.\n2. Cool it.\n3. Serve it.")
+        #expect(SectionText.appendingSteps("✔ Bake.\n✔ Chill.\n✔ Keep.", to: "") == "1. Bake.\n2. Chill.\n3. Keep.")
+    }
+
+    @Test func unnumberedLinesAlreadyThereAreNumberedBeforeMoreAreAdded() {
+        #expect(SectionText.appendingSteps("1. Cool.", to: "Mix.\nBake.") == "1. Mix.\n2. Bake.\n3. Cool.")
     }
 
     @Test func textWithAnyNumberKeepsItsOtherLinesInTheStep() {

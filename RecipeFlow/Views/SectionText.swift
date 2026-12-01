@@ -19,7 +19,7 @@ enum RecipeSection: String, Identifiable, Hashable {
     var typingHint: String {
         switch self {
         case .ingredients: "Type or paste ingredients, one per line"
-        case .steps: "Type or paste steps, numbered 1. 2. 3."
+        case .steps: "Type or paste steps, one per line"
         case .notes: "Type or paste a note"
         }
     }
@@ -37,20 +37,13 @@ enum SectionText {
         return lines
     }
 
-    static let onlyNumberedSteps = "Only numbered steps are valid"
-    static let noStepsMessage = onlyNumberedSteps + ". Start each step with a number, like 1. 2. 3."
-
-    /// A line for under the field while typing steps: why nothing will be saved. Nothing when steps are found.
-    static func stepsStatus(_ text: String) -> String? {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return StepParser.parse(text).isEmpty ? noStepsMessage : nil
-    }
-
     /// Steps from a photo added after the steps already in a card. They are numbered on from the last
     /// step, whatever numbers they came with, so adding the same 1, 2, 3 again makes 4, 5, 6.
     static func appendingSteps(_ addition: String, to text: String) -> String {
-        let existing = StepParser.parse(text).count
-        return appending(StepParser.renumbered(addition, from: existing + 1), to: text)
+        // Lines already there without numbers are numbered first, so they stay steps beside the new ones.
+        let current = StepParser.hasNumbers(text) ? text : StepParser.renumbered(text, from: 1)
+        let existing = StepParser.parse(current).count
+        return appending(StepParser.renumbered(addition, from: existing + 1), to: current)
     }
 
     /// `addition` placed after the text already in a card, on a new line. A photo of more steps or

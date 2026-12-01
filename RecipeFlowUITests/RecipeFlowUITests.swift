@@ -387,29 +387,18 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhotoStepsWithNoNumbersAreNotAddedAndAnAlertSaysWhy() throws {
-        let app = launchApp(photoText: ["steps": "Mix the flour.\nBake it until golden.\nCool it."])
+    func testPhotoStepsWithNoNumbersAreNumberedLineByLine() throws {
+        let app = launchApp(photoText: ["steps": "✔ Bake it for 25 minutes.\n✔ Chill the cream.\n✔ Keep it in the fridge."])
         openNewRecipe(app)
-        app.buttons["addSectionButton"].tap()
-        XCTAssertTrue(app.buttons["Steps"].waitForExistence(timeout: 5))
-        app.buttons["Steps"].tap()
-        let library = app.buttons["Choose from library"]
-        XCTAssertTrue(library.waitForExistence(timeout: 5))
-        sleep(1)  // let the choices finish sliding in before tapping one
-        library.tap()
+        addSection(app, "Steps")
+        let editor = cardEditor(app, "steps")
+        XCTAssertEqual(editor.value as? String, "1. Bake it for 25 minutes.\n2. Chill the cream.\n3. Keep it in the fridge.")
+        XCTAssertEqual(app.alerts.count, 0)
+        tapDone(app)
 
-        // The photo is read first, which takes a moment: look once a second.
-        var shown = false
-        for _ in 0..<30 {
-            if app.alerts.count > 0 { shown = true; break }
-            sleep(1)
-        }
-        XCTAssertTrue(shown, "the alert did not appear")
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.staticTexts["Only numbered steps are valid"].exists, alert.debugDescription)
-        alert.buttons["OK"].tap()
-        XCTAssertFalse(app.staticTexts["Steps"].exists, "nothing was added")
-        XCTAssertFalse(cardEditor(app, "steps").exists)
+        XCTAssertTrue(app.staticTexts["Keep it in the fridge."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["3"].exists, "three steps")
+        snap(app, "16-unnumbered-steps")
     }
 
     @MainActor
@@ -436,7 +425,6 @@ final class RecipeFlowUITests: XCTestCase {
             let joined = lines[1].dropFirst(3) + " " + lines[2].dropFirst(3)
             XCTAssertEqual(joined.trimmingCharacters(in: .whitespaces), "Bake it. Cool it.")
         }
-        XCTAssertFalse(app.staticTexts["sectionEditorMessage"].exists, "no message under valid steps")
         tapDone(app)
 
         XCTAssertTrue(app.staticTexts["3"].waitForExistence(timeout: 5), "three steps")
@@ -624,7 +612,7 @@ final class RecipeFlowUITests: XCTestCase {
     // MARK: Filling and editing the cards in place
 
     @MainActor
-    func testStepsTypedWithoutNumbersAreCheckedBeforeTheyAreSaved() throws {
+    func testStepsTypedWithoutNumbersAreNumberedAndSaved() throws {
         let app = launchApp(photoText: [
             "ingredients": "2 cups flour\n1 cup water\n3 eggs",
             "steps": "1. Mix the flour and water.\n2. Bake for 20 minutes.",
@@ -635,19 +623,12 @@ final class RecipeFlowUITests: XCTestCase {
         let editor = cardEditor(app, "steps")
         waitForKeyboard(app)
 
-        // Typed text with no numbered line is not steps, and the card says so.
         editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 80))
-        editor.typeText("Mix it")
-        let message = app.staticTexts["sectionEditorMessage"]
-        XCTAssertTrue(message.waitForExistence(timeout: 5))
-        XCTAssertTrue(message.label.contains("Only numbered steps are valid"))
-
-        editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6))
-        editor.typeText("1. Mix the flour and water.")
-        editor.typeText("\n")  // Return numbers step 2
+        editor.typeText("Mix the flour and water.")
+        editor.typeText("\n")  // Return numbers both lines
         sleep(1)
         editor.typeText("Bake for 20 minutes.")
-        XCTAssertTrue(message.waitForNonExistence(timeout: 5), "the warning goes once the steps are numbered")
+        XCTAssertEqual(editor.value as? String, "1. Mix the flour and water.\n2. Bake for 20 minutes.")
         snap(app, "7-typing-steps-in-the-card")
         tapDone(app)
 
@@ -679,7 +660,6 @@ final class RecipeFlowUITests: XCTestCase {
         editor.typeText("\n")  // Return starts step 3 by itself
         sleep(1)  // the cursor is placed a moment after the line break
         editor.typeText("Cool on a rack.")
-        XCTAssertFalse(app.staticTexts["sectionEditorMessage"].exists, "no message under valid steps")
         snap(app, "8-editing-steps-in-place")
         tapDone(app)
 
@@ -698,8 +678,7 @@ final class RecipeFlowUITests: XCTestCase {
         fill(app, "Steps")
         // No "Ingredients" heading is needed in the text, and a line with no amount counts.
         addSection(app, "Ingredients")
-        // Ingredients are saved as written: no count, no check.
-        XCTAssertFalse(app.staticTexts["sectionEditorMessage"].exists)
+        // Ingredients are saved as written.
         tapDone(app)
 
         XCTAssertTrue(app.staticTexts["2 cups flour"].waitForExistence(timeout: 5))
@@ -731,7 +710,7 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testTextWithNothingValidIsNotSaved() throws {
+    func testOneLineWithNoNumberIsSavedAsAStep() throws {
         let app = launchWithRecipe(steps: "1. Mix the flour and water.\n2. Bake for 20 minutes.")
         XCTAssertTrue(app.staticTexts["Mix the flour and water."].waitForExistence(timeout: 5))
         app.staticTexts["Mix the flour and water."].tap()
@@ -745,18 +724,12 @@ final class RecipeFlowUITests: XCTestCase {
         editor.typeText("Mix it")
         tapDone(app)
 
-        // It stays on screen with its message instead of replacing the steps.
-        XCTAssertTrue(cardEditor(app, "steps").exists)
-        XCTAssertTrue(app.staticTexts["sectionEditorMessage"].label.contains("Only numbered steps are valid"))
-
-        // Leaving the screen drops it, and the saved steps are as they were.
+        XCTAssertTrue(app.staticTexts["Mix it"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Bake for 20 minutes."].exists)
         app.buttons["backButton"].tap()
         let row = app.buttons["recipeRow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        XCTAssertTrue(row.label.contains("0 ingredients · 2 steps"))
-        row.tap()
-        XCTAssertTrue(app.staticTexts["Mix the flour and water."].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Bake for 20 minutes."].exists)
+        XCTAssertTrue(row.label.contains("0 ingredients · 1 step"))
     }
 
     @MainActor

@@ -51,8 +51,6 @@ struct RecipeFlowView: View {
     @State private var lastUndoRecord = Date.distantPast
     /// The menu under the three dots is open.
     @State private var showMoreMenu = false
-    /// A photo of steps with no numbered step in it.
-    @State private var showOnlyNumbered = false
 
     init(recipe: Recipe) {
         self.recipe = recipe
@@ -89,13 +87,7 @@ struct RecipeFlowView: View {
         }
         .onDisappear {
             saveTitle()
-            finishEditing(discardInvalid: true)
-        }
-        // The alert is below the photo choices, not on the same view, so it can show as they go.
-        .alert(SectionText.onlyNumberedSteps, isPresented: $showOnlyNumbered) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Start each step with a number, like 1. 2. 3.")
+            finishEditing()
         }
         .photoTextSource(
             title: "Add \(photoTarget?.noun ?? "")",
@@ -369,7 +361,7 @@ struct RecipeFlowView: View {
                 onFocus: { focused in
                     sectionFocused = focused
                     // The keyboard left the card being edited, so save it.
-                    if !focused, editing == section { finishEditing(discardInvalid: false) }
+                    if !focused, editing == section { finishEditing() }
                 }
             )
             .overlay(alignment: .topLeading) {
@@ -385,14 +377,6 @@ struct RecipeFlowView: View {
             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.field))
             .onChange(of: draft) { old, new in
                 if section == .steps { startNextStepOnReturn(old: old, new: new) }
-            }
-
-            // Only steps are checked: ingredients and notes are saved as written.
-            if section == .steps, let status = SectionText.stepsStatus(draft) {
-                Text(status)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.ink.opacity(0.7))
-                    .accessibilityIdentifier("sectionEditorMessage")
             }
         }
         .id(editorID(section))
@@ -429,8 +413,15 @@ struct RecipeFlowView: View {
     private func editorChanged(_ text: String, _ runs: [FormatRun]) {
         guard text != draft || runs != draftRuns else { return }
         recordUndoStep(text: draft, runs: draftRuns, becoming: text)
-        draft = text
-        draftRuns = runs
+        if editing == .steps, let numbered = StepEditing.numberingPaste(old: draft, new: text) {
+            // Pasted lines are numbered as they arrive.
+            draftRuns = TextFormat.map(runs, from: text, to: numbered)
+            draft = numbered
+            richText.requestSelection(numbered.utf16.count)
+        } else {
+            draft = text
+            draftRuns = runs
+        }
     }
 
     /// Changes the text from here, as a photo does. The look of the letters that stay is kept.
@@ -474,7 +465,7 @@ struct RecipeFlowView: View {
     /// otherwise it is at the end of the text.
     private func beginEditing(_ section: RecipeSection, line: Int? = nil) {
         if editing != section {
-            finishEditing(discardInvalid: true)
+            finishEditing()
             editing = section
             draft = currentText(of: section)
             draftStart = draft
@@ -499,9 +490,8 @@ struct RecipeFlowView: View {
     }
 
     /// Saves the card being edited. A blank card empties the section. Ingredients and notes are saved
-    /// as written. Steps need a number: text with none is not saved, and stays on screen with its message,
-    /// or is dropped when `discardInvalid` is set.
-    private func finishEditing(discardInvalid: Bool) {
+    /// as written. Steps are saved at their numbers, or a step for each line when there are none.
+    private func finishEditing() {
         guard let section = editing else { return }
 
         let isBlank = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -511,8 +501,6 @@ struct RecipeFlowView: View {
         if isBlank {
             if changed { apply(draft, to: section) }
             recipe.setFormat([], text: "", for: section)
-        } else if section == .steps, StepParser.parse(draft).isEmpty {
-            if !discardInvalid { return }
         } else if changed || restyled {
             if changed { apply(draft, to: section) }
             // The saved text can differ a little from the typed text (numbers, spaces), so the look is carried over.
@@ -568,15 +556,6 @@ struct RecipeFlowView: View {
         guard let target = photoTarget else { return }
         switch outcome {
         case .text(let text):
-            // Steps are only numbered ones: a photo with none is not added.
-            if target == .steps, StepParser.parse(text).isEmpty {
-                // A moment later, so the photo choices have gone and the alert can show.
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(400))
-                    showOnlyNumbered = true
-                }
-                return
-            }
             if editing != target {
                 beginEditing(target)
             } else {
