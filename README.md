@@ -15,3 +15,11 @@ RecipeFlow is a personal iOS recipe app for keeping recipes from photos and past
 - **Photo to text** - Vision reads a recipe photo, and custom parsing puts step numbers back beside their text and splits the steps at those numbers, including formats such as `1.`, `(1)` and `①`. Text with no numbers gets one numbered step per line.
 - **The editor** - each section is edited in place with bold, italic, underline, highlight colors, bulleted, dashed and numbered lists, and undo. A `UITextView` wrapped for SwiftUI provides the rich text, since the iOS 17 SwiftUI text field can't.
 - **The client** - a thumbnail grid with search, press-and-hold card actions and swipe-to-delete, plus an animated splash screen whose steam is drawn and animated in code.
+
+## Screens
+
+<p align="center">
+  <img src="docs/screenshots/home.jpg" alt="My Recipes: a grid of recipe thumbnails with the Add a thumbnail pop-up open" width="280">
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/add-notes.jpg" alt="A recipe page with ingredients, numbered steps and the Add notes pop-up open" width="280">
+</p>
