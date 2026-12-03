@@ -199,10 +199,11 @@ struct RecipeFlowView: View {
                 }
                 // At least a page tall, so the empty part of a short page can be tapped to close the keyboard.
                 .frame(minHeight: UIScreen.main.bounds.height * 0.8, alignment: .top)
-                .background(Color.clear.contentShape(Rectangle()).onTapGesture { closeKeyboard() })
                 .padding(.horizontal, 16)
                 .padding(.top, 24)
                 .padding(.bottom, 16)
+                // After the margins, so a tap in them counts too.
+                .background(Color.clear.contentShape(Rectangle()).onTapGesture { closeKeyboard() })
             }
             .scrollDismissesKeyboard(.interactively)
             // A short page still drags, so dragging down closes the keyboard.

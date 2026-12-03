@@ -96,6 +96,10 @@ final class RecipeFlowUITests: XCTestCase {
         let library = app.buttons["Choose from library"]
         XCTAssertTrue(library.waitForExistence(timeout: 5))
         library.tap()
+        // A library photo is cropped first, like a camera photo.
+        let use = app.buttons["usePhotoButton"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5), "the crop screen")
+        use.tap()
         XCTAssertTrue(cardEditor(app, name.lowercased()).waitForExistence(timeout: 5))
     }
 
@@ -593,6 +597,39 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testATapAnywhereSavesTheTitleBeingEdited() throws {
+        let app = launchWithRecipe(title: "Pancakes", ingredients: "2 cups flour")
+        let title = titleField(app)
+        let width = app.frame.width, height = app.frame.height
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            app.coordinate(withNormalizedOffset: CGVector(dx: x / width, dy: y / height))
+        }
+        let heading = app.staticTexts["Ingredients"].firstMatch
+        let spots: [(String, XCUICoordinate)] = [
+            ("the page margin on the left, beside the cards", point(6, heading.frame.maxY + 60)),
+            ("the page margin on the right, beside the cards", point(width - 6, heading.frame.maxY + 60)),
+            ("the gap just above the first heading", point(width / 2, heading.frame.minY - 4)),
+            ("below the cards", point(width / 2, height * 0.5)),
+            ("the page margin on the right, level with the title", point(width - 6, title.frame.midY)),
+        ]
+        for (index, spot) in spots.enumerated() {
+            title.tap()
+            waitForKeyboard(app)
+            title.typeText("\(index)")
+            spot.1.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a tap on \(spot.0) closes the keyboard")
+            XCTAssertFalse(cardEditor(app, "ingredients").exists, "and starts no other edit: \(spot.0)")
+        }
+
+        // Every edit was kept: each tap saved what had been typed (at the start, where the cursor was put).
+        app.buttons["backButton"].tap()
+        let row = app.buttons["recipeRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("Pancakes"), row.label)
+        for digit in 0..<spots.count { XCTAssertTrue(row.label.contains("\(digit)"), "edit \(digit) was saved: \(row.label)") }
+    }
+
+    @MainActor
     func testStepsAddedAgainContinueTheNumbers() throws {
         let app = launchApp(photoText: ["steps": "1. Mix the flour.\n2. Bake it.\n3. Cool it."])
         openNewRecipe(app)
@@ -1056,7 +1093,7 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testPasteTextOpensAnEmptySectionAboveThePhotoChoices() throws {
+    func testPasteTextOpensAnEmptySectionBelowThePhotoChoices() throws {
         let app = launchApp()
         openNewRecipe(app)
         app.buttons["addSectionButton"].tap()
@@ -1066,7 +1103,7 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Choose from library"].exists)
         XCTAssertTrue(app.staticTexts["Add notes"].exists, "the title says what is being added")
-        XCTAssertLessThan(paste.frame.minY, app.buttons["Choose from library"].frame.minY, "it is the first choice")
+        XCTAssertGreaterThan(paste.frame.minY, app.buttons["Choose from library"].frame.minY, "it is the last choice")
         sleep(1)  // let the choices finish sliding in
         paste.tap()
 
@@ -1092,6 +1129,9 @@ final class RecipeFlowUITests: XCTestCase {
         app.buttons["moreButton"].tap()
         XCTAssertTrue(app.buttons["Scan text"].waitForExistence(timeout: 5))
         app.buttons["Scan text"].tap()
+        // The Simulator's library picture is cropped first, like a camera photo.
+        XCTAssertTrue(app.buttons["usePhotoButton"].waitForExistence(timeout: 5), "the crop screen")
+        app.buttons["usePhotoButton"].tap()
         let added = NSPredicate { _, _ in (self.cardEditor(app, "notes").value as? String)?.contains("Rest the dough.\nRest the dough.") == true }
         let expectation = XCTNSPredicateExpectation(predicate: added, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed, "the photo's text was added after the note")

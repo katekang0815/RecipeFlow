@@ -28,7 +28,7 @@ enum PhotoText {
 extension View {
     /// Lets a button elsewhere offer "Take photo" and "Choose from library" in a dialog.
     /// A photo is cropped, read, and reported to `onOutcome`.
-    /// `onPaste` adds "Paste text" above the photo choices, for a section that is typed or pasted.
+    /// `onPaste` adds "Paste text" below the photo choices, for a section that is typed or pasted.
     func photoTextSource(
         title: String,
         isChoosing: Binding<Bool>,
@@ -36,7 +36,8 @@ extension View {
         onPaste: (() -> Void)? = nil,
         onOutcome: @escaping (PhotoText.Outcome) -> Void
     ) -> some View {
-        photoSource(title: title, isChoosing: isChoosing, scan: scan, onPaste: onPaste) { image in
+        // A library photo is cropped before it is read, like a camera photo, so only the text wanted is read.
+        photoSource(title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: true, onPaste: onPaste) { image in
             Task {
                 if let image { onOutcome(await PhotoText.read(image)) }
                 else { onOutcome(.problem("Couldn't open that photo.")) }
@@ -84,13 +85,14 @@ private struct PhotoSource: ViewModifier {
     func body(content: Content) -> some View {
         content
             .confirmationDialog(title, isPresented: $isChoosing, titleVisibility: .visible) {
-                if let onPaste {
-                    Button("Paste text", action: onPaste)
-                }
                 if CameraPicker.isAvailable {
                     Button("Take photo", action: openCamera)
                 }
                 Button("Choose from library", action: openLibrary)
+                // Last, for a section that is typed or pasted.
+                if let onPaste {
+                    Button("Paste text", action: onPaste)
+                }
             }
             .onChange(of: scan) { _, requested in
                 guard requested else { return }
