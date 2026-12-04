@@ -28,16 +28,17 @@ enum PhotoText {
 extension View {
     /// Lets a button elsewhere offer "Take photo" and "Choose from library" in a dialog.
     /// A photo is cropped, read, and reported to `onOutcome`.
-    /// `onPaste` adds "Paste text" below the photo choices, for a section that is typed or pasted.
+    /// `onBusyChange` is told when the choices, the camera, the library or the crop screen come or go, so the
+    /// screen behind can wait for them.
     func photoTextSource(
         title: String,
         isChoosing: Binding<Bool>,
         scan: Binding<Bool> = .constant(false),
-        onPaste: (() -> Void)? = nil,
+        onBusyChange: ((Bool) -> Void)? = nil,
         onOutcome: @escaping (PhotoText.Outcome) -> Void
     ) -> some View {
         // A library photo is cropped before it is read, like a camera photo, so only the text wanted is read.
-        photoSource(title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: true, onPaste: onPaste) { image in
+        photoSource(title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: true, onBusyChange: onBusyChange) { image in
             Task {
                 if let image { onOutcome(await PhotoText.read(image)) }
                 else { onOutcome(.problem("Couldn't open that photo.")) }
@@ -53,11 +54,12 @@ extension View {
         isChoosing: Binding<Bool>,
         scan: Binding<Bool> = .constant(false),
         cropsLibraryPhotos: Bool = false,
-        onPaste: (() -> Void)? = nil,
+        onBusyChange: ((Bool) -> Void)? = nil,
         onImage: @escaping (UIImage?) -> Void
     ) -> some View {
         modifier(PhotoSource(
-            title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: cropsLibraryPhotos, onPaste: onPaste, onImage: onImage
+            title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: cropsLibraryPhotos,
+            onBusyChange: onBusyChange, onImage: onImage
         ))
     }
 }
@@ -68,7 +70,7 @@ private struct PhotoSource: ViewModifier {
     /// Set to true to go straight to the camera, as "Take photo" does, without the choices.
     @Binding var scan: Bool
     var cropsLibraryPhotos = false
-    var onPaste: (() -> Void)?
+    var onBusyChange: ((Bool) -> Void)?
     var onImage: (UIImage?) -> Void
 
     @State private var pickerItem: PhotosPickerItem?
@@ -82,17 +84,19 @@ private struct PhotoSource: ViewModifier {
     /// "Choose from library" hands over a made-up picture.
     private static let fakePhoto = ProcessInfo.processInfo.arguments.contains("-fakePhoto")
 
+    /// Something of the photo flow is on screen: the choices, the camera, the library or the crop screen.
+    private var isBusy: Bool {
+        isChoosing || showLibrary || showCamera || showCameraDenied || photoToCrop != nil
+    }
+
     func body(content: Content) -> some View {
         content
+            .onChange(of: isBusy) { _, busy in onBusyChange?(busy) }
             .confirmationDialog(title, isPresented: $isChoosing, titleVisibility: .visible) {
                 if CameraPicker.isAvailable {
                     Button("Take photo", action: openCamera)
                 }
                 Button("Choose from library", action: openLibrary)
-                // Last, for a section that is typed or pasted.
-                if let onPaste {
-                    Button("Paste text", action: onPaste)
-                }
             }
             .onChange(of: scan) { _, requested in
                 guard requested else { return }

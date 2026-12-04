@@ -40,6 +40,9 @@ struct RecipeFlowView: View {
     /// The card a photo is being added to, and a problem reading it.
     @State private var photoTarget: RecipeSection?
     @State private var choosingPhoto = false
+    /// The photo choices, the camera, the library or the crop screen are on screen. The card being edited waits
+    /// for them: it is not saved when the keyboard goes.
+    @State private var photoBusy = false
     @State private var photoProblem: (section: RecipeSection, text: String)?
 
     @State private var showLinkEditor = false
@@ -91,7 +94,11 @@ struct RecipeFlowView: View {
         }
         .photoTextSource(
             title: "Add \(photoTarget?.noun ?? "")",
-            isChoosing: $choosingPhoto, scan: $scanRequest, onPaste: pastePlainText
+            isChoosing: $choosingPhoto, scan: $scanRequest,
+            onBusyChange: { busy in
+                photoBusy = busy
+                if !busy { returnToEditing() }
+            }
         ) { outcome in
             handlePhoto(fakeText(for: photoTarget) ?? outcome)
         }
@@ -325,7 +332,10 @@ struct RecipeFlowView: View {
         Menu {
             ForEach([RecipeSection.ingredients, .steps, .notes], id: \.self) { section in
                 Button(section.noun.capitalized) {
+                    // The empty section opens at once, ready to type or paste into, with the photo choices
+                    // over it. Cancelling them leaves it as it is.
                     photoTarget = section
+                    beginEditing(section)
                     choosingPhoto = true
                 }
             }
@@ -362,7 +372,7 @@ struct RecipeFlowView: View {
                 onFocus: { focused in
                     sectionFocused = focused
                     // The keyboard left the card being edited, so save it.
-                    if !focused, editing == section { finishEditing() }
+                    if !focused, editing == section, !photoBusy { finishEditing() }
                 }
             )
             .overlay(alignment: .topLeading) {
@@ -545,10 +555,13 @@ struct RecipeFlowView: View {
         focus = nil
     }
 
-    /// "Paste text": the section opens empty with the keyboard, for the user to paste or type into.
-    private func pastePlainText() {
-        guard let target = photoTarget else { return }
-        beginEditing(target)
+    /// The photo choices, the camera or the library went away without a photo, so the keyboard comes back to the
+    /// card that was waiting. A moment later, so a step from one screen to the next is not taken for the end.
+    private func returnToEditing() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            if !photoBusy, let editing, !sectionFocused { requestFocus(editing) }
+        }
     }
 
     /// A photo's text is added after what the card already holds, and shown for the user to check.

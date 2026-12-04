@@ -100,7 +100,11 @@ final class RecipeFlowUITests: XCTestCase {
         let use = app.buttons["usePhotoButton"]
         XCTAssertTrue(use.waitForExistence(timeout: 5), "the crop screen")
         use.tap()
-        XCTAssertTrue(cardEditor(app, name.lowercased()).waitForExistence(timeout: 5))
+        // The section was open and empty from the start; the photo's text arrives a moment later.
+        let editor = cardEditor(app, name.lowercased())
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let filled = NSPredicate { _, _ in !((editor.value as? String) ?? "").isEmpty }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: filled, object: nil)], timeout: 20), .completed, "the photo's text was added")
     }
 
     /// Adds a section from a photo and saves it by closing the keyboard.
@@ -378,16 +382,43 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testAPhotoOfferedForASectionCanBeCancelledAndAddsNothing() throws {
+    func testCancellingThePhotoChoicesLeavesTheEmptySectionToTypeInto() throws {
         let app = launchWithRecipe(ingredients: "2 cups flour\n1 cup water\n3 eggs")
         app.buttons["addSectionButton"].tap()
         app.buttons["Steps"].tap()
 
+        // The empty section is open at once, the plus is away, and the choices have no Paste text.
         XCTAssertTrue(app.buttons["Choose from library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add steps"].exists)
+        XCTAssertFalse(app.buttons["Paste text"].exists)
         XCTAssertFalse(app.buttons["Take photo"].exists, "the Simulator has no camera")
+        XCTAssertTrue(app.staticTexts["Steps"].exists, "the heading of the new section")
+        XCTAssertFalse(app.buttons["addSectionButton"].exists, "the plus is hidden while the section is open")
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.staticTexts["2 cups flour"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Steps"].exists, "cancelling adds no section")
+
+        // It is still there, empty, with the keyboard, to type or paste into.
+        let editor = cardEditor(app, "steps")
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        waitForKeyboard(app)
+        XCTAssertEqual((editor.value as? String) ?? "", "")
+        editor.typeText("Mix the flour.")
+        tapDone(app)
+        XCTAssertTrue(app.staticTexts["Mix the flour."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["2 cups flour"].exists, "the other section is untouched")
+    }
+
+    @MainActor
+    func testAnEmptySectionLeftEmptyGoesAwayWhenSaved() throws {
+        let app = launchWithRecipe(ingredients: "2 cups flour\n1 cup water\n3 eggs")
+        app.buttons["addSectionButton"].tap()
+        app.buttons["Notes"].tap()
+        XCTAssertTrue(app.buttons["Choose from library"].waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(cardEditor(app, "notes").waitForExistence(timeout: 5))
+        waitForKeyboard(app)
+        tapDone(app)
+        XCTAssertTrue(app.staticTexts["Notes"].waitForNonExistence(timeout: 5), "nothing was written, so no section")
+        XCTAssertTrue(app.buttons["addSectionButton"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -1093,27 +1124,15 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testPasteTextOpensAnEmptySectionBelowThePhotoChoices() throws {
+    func testTheSectionPhotoChoicesAreTakePhotoThenLibraryAndNothingElse() throws {
         let app = launchApp()
         openNewRecipe(app)
         app.buttons["addSectionButton"].tap()
         app.buttons["Notes"].tap()
-
-        let paste = app.buttons["Paste text"]
-        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Add notes"].waitForExistence(timeout: 5), "the title says what is being added")
         XCTAssertTrue(app.buttons["Choose from library"].exists)
-        XCTAssertTrue(app.staticTexts["Add notes"].exists, "the title says what is being added")
-        XCTAssertGreaterThan(paste.frame.minY, app.buttons["Choose from library"].frame.minY, "it is the last choice")
-        sleep(1)  // let the choices finish sliding in
-        paste.tap()
-
-        let editor = cardEditor(app, "notes")
-        XCTAssertTrue(editor.waitForExistence(timeout: 5), "an empty section to paste into")
-        waitForKeyboard(app)
-        XCTAssertEqual((editor.value as? String) ?? "", "")
-        editor.typeText("Pasted note")
-        app.buttons["checkButton"].tap()
-        XCTAssertTrue(app.staticTexts["noteText"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Paste text"].exists)
+        XCTAssertTrue(cardEditor(app, "notes").exists, "the empty section is open behind the choices")
     }
 
     @MainActor
