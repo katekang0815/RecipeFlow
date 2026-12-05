@@ -192,10 +192,15 @@ struct RecipeFlowView: View {
                         plainSection("Source link") { sourceLink }
                     }
 
-                    // The one add button stays below the last section. It is away while the keyboard is up, so
-                    // Scan text is then the way to add a photo's text.
+                    // A recipe with nothing in it shows the four sections to choose from, in place of a button.
+                    // Once it has a section, one add button stays below the last. Both are away while the keyboard
+                    // is up, so Scan text is then the way to add a photo's text.
                     if editing == nil, focus == nil {
-                        addSectionMenu
+                        if isEmpty {
+                            sectionChoices
+                        } else {
+                            addSectionMenu
+                        }
                     }
                     if let photoProblem {
                         Text(photoProblem.text)
@@ -326,18 +331,54 @@ struct RecipeFlowView: View {
         recipe.sourceURL.flatMap(SourceLink.url(from:)) != nil
     }
 
+    /// No section has anything in it yet.
+    private var isEmpty: Bool {
+        !shows(.ingredients) && !shows(.steps) && !shows(.notes) && !hasSourceLink
+    }
+
+    /// Adds a section: it opens empty at once, ready to type or paste into, with the photo choices over it.
+    /// Cancelling them leaves it as it is. The source link opens its own pop-up.
+    private func addSection(_ section: RecipeSection) {
+        photoTarget = section
+        beginEditing(section)
+        choosingPhoto = true
+    }
+
+    /// The four sections, open on a new recipe's empty page in place of the plus.
+    private var sectionChoices: some View {
+        VStack(spacing: 0) {
+            ForEach(Array([RecipeSection.ingredients, .steps, .notes].enumerated()), id: \.offset) { _, section in
+                choiceRow(section.noun.capitalized) { addSection(section) }
+            }
+            choiceRow("Source link") { showLinkEditor = true }
+        }
+        .padding(.vertical, 10)
+        .frame(width: 250)
+        .background(RoundedRectangle(cornerRadius: 28).fill(Color(red: 249 / 255, green: 244 / 255, blue: 200 / 255)))
+        .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("sectionChoices")
+    }
+
+    private func choiceRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 20))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 27)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// The only add button: a plus that drops down the four sections. Choosing one asks for a photo
     /// (or, for the source link, opens its editor); the section then appears in its place above the plus.
     private var addSectionMenu: some View {
         Menu {
             ForEach([RecipeSection.ingredients, .steps, .notes], id: \.self) { section in
-                Button(section.noun.capitalized) {
-                    // The empty section opens at once, ready to type or paste into, with the photo choices
-                    // over it. Cancelling them leaves it as it is.
-                    photoTarget = section
-                    beginEditing(section)
-                    choosingPhoto = true
-                }
+                Button(section.noun.capitalized) { addSection(section) }
             }
             Button("Source link") { showLinkEditor = true }
         } label: {

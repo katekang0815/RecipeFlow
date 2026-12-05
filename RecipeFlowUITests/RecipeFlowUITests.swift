@@ -87,10 +87,13 @@ final class RecipeFlowUITests: XCTestCase {
     /// Adds a section from the plus on the recipe screen: the plus, the section, then a photo from the
     /// library. The section opens for checking with the photo's text in it. "Ingredients", "Steps", "Notes".
     private func addSection(_ app: XCUIApplication, _ name: String) {
-        let plus = app.buttons["addSectionButton"]
-        XCTAssertTrue(plus.waitForExistence(timeout: 5))
-        plus.tap()
+        // An empty recipe shows the four sections already; one with sections has the plus.
         let option = app.buttons[name]
+        if !option.waitForExistence(timeout: 2) {
+            let plus = app.buttons["addSectionButton"]
+            XCTAssertTrue(plus.waitForExistence(timeout: 5))
+            plus.tap()
+        }
         XCTAssertTrue(option.waitForExistence(timeout: 5))
         option.tap()
         let library = app.buttons["Choose from library"]
@@ -224,11 +227,12 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Add Title")
 
-        // No sections yet: just the one plus.
+        // No sections yet: the four to choose from, and no plus.
         for heading in ["Ingredients", "Steps", "Notes", "Source link"] {
             XCTAssertFalse(app.staticTexts[heading].exists, heading)
+            XCTAssertTrue(app.buttons[heading].exists, "\(heading) is offered")
         }
-        XCTAssertTrue(app.buttons["addSectionButton"].exists)
+        XCTAssertFalse(app.buttons["addSectionButton"].exists, "the four sections are shown in place of the plus")
         snap(app, "3-new-recipe")
     }
 
@@ -360,12 +364,12 @@ final class RecipeFlowUITests: XCTestCase {
         ])
         openNewRecipe(app)
         let plus = app.buttons["addSectionButton"]
+        XCTAssertFalse(plus.exists, "an empty recipe shows the four sections, not the plus")
 
-        // Steps first: it appears, and the plus moves below it.
-        let plusBefore = plus.frame.minY
+        // Steps first: it appears, and the plus is below it.
         fill(app, "Steps")
         XCTAssertTrue(app.staticTexts["Mix the flour and water."].waitForExistence(timeout: 5))
-        XCTAssertTrue(plus.frame.minY > plusBefore)
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
         XCTAssertTrue(plus.frame.minY > app.staticTexts["Bake for 20 minutes."].frame.maxY)
 
         // Ingredients next: it goes above Steps, and the plus is still at the bottom.
@@ -769,7 +773,7 @@ final class RecipeFlowUITests: XCTestCase {
         tapDone(app)
 
         XCTAssertTrue(app.staticTexts["Ingredients"].waitForNonExistence(timeout: 5), "an emptied section goes away")
-        XCTAssertTrue(app.buttons["addSectionButton"].exists)
+        XCTAssertTrue(app.buttons["Notes"].waitForExistence(timeout: 5), "the four sections are offered again")
         app.buttons["backButton"].tap()
         let row = app.buttons["recipeRow"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -1127,7 +1131,6 @@ final class RecipeFlowUITests: XCTestCase {
     func testTheSectionPhotoChoicesAreTakePhotoThenLibraryAndNothingElse() throws {
         let app = launchApp()
         openNewRecipe(app)
-        app.buttons["addSectionButton"].tap()
         app.buttons["Notes"].tap()
         XCTAssertTrue(app.staticTexts["Add notes"].waitForExistence(timeout: 5), "the title says what is being added")
         XCTAssertTrue(app.buttons["Choose from library"].exists)
