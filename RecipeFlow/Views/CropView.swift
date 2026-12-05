@@ -14,8 +14,9 @@ struct CropView: View {
     /// What the button that starts over says: "Retake" for a camera photo.
     var retakeTitle = "Retake"
 
-    /// The crop box as fractions of the image, origin at the top left.
-    @State private var rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+    /// The crop box as fractions of the image, origin at the top left. It starts a little in from the edges, and
+    /// lower at the top, where a screenshot has its status bar, so what is wanted is the part inside.
+    @State private var rect = CGRect(x: 0.015, y: 0.115, width: 0.97, height: 0.875)
 
     var body: some View {
         VStack(spacing: 16) {
@@ -28,15 +29,26 @@ struct CropView: View {
 
             HStack(spacing: 12) {
                 Button(action: onRetake) {
-                    Text(retakeTitle).frame(maxWidth: .infinity)
+                    // On one line, whatever its words.
+                    Text(retakeTitle)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 28)
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 .accessibilityIdentifier("retakeButton")
 
+                // A check in a rounded square: use the photo as framed.
                 Button { onDone(ImageCropper.crop(image, to: rect) ?? image) } label: {
-                    Text("Use photo").frame(maxWidth: .infinity)
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 64, height: 64)
+                        .background(RoundedRectangle(cornerRadius: 16).fill(Theme.ink))
+                        .contentShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("Use photo")
                 .accessibilityIdentifier("usePhotoButton")
             }
         }

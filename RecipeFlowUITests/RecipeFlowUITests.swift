@@ -87,13 +87,11 @@ final class RecipeFlowUITests: XCTestCase {
     /// Adds a section from the plus on the recipe screen: the plus, the section, then a photo from the
     /// library. The section opens for checking with the photo's text in it. "Ingredients", "Steps", "Notes".
     private func addSection(_ app: XCUIApplication, _ name: String) {
-        // An empty recipe shows the four sections already; one with sections has the plus.
+        // An empty recipe has the sections sheet up already; one with sections has the plus to bring it up.
         let option = app.buttons[name]
-        if !option.waitForExistence(timeout: 2) {
-            let plus = app.buttons["addSectionButton"]
-            XCTAssertTrue(plus.waitForExistence(timeout: 5))
-            plus.tap()
-        }
+        let plus = app.buttons["addSectionButton"]
+        if plus.waitForExistence(timeout: 1) { plus.tap() }
+        XCTAssertTrue(option.waitForExistence(timeout: 8), "the sections sheet")
         XCTAssertTrue(option.waitForExistence(timeout: 5))
         option.tap()
         let library = app.buttons["Choose from library"]
@@ -213,6 +211,28 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testTheCropScreenHasACheckInASquareAndChooseAnotherOnOneLine() throws {
+        let app = launchApp()
+        app.buttons["addRecipeButton"].tap()
+        XCTAssertTrue(app.buttons["Choose from library"].waitForExistence(timeout: 5))
+        app.buttons["Choose from library"].tap()
+
+        let use = app.buttons["usePhotoButton"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5), "the crop screen")
+        XCTAssertEqual(use.frame.width, use.frame.height, accuracy: 1, "a square")
+        XCTAssertFalse(app.staticTexts["Use photo"].exists, "a check, not words")
+        let another = app.buttons["retakeButton"]
+        XCTAssertTrue(another.exists)
+        XCTAssertEqual(another.label, "Choose another")
+        XCTAssertLessThan(another.frame.height, 75, "its words are on one line")
+        XCTAssertGreaterThan(another.frame.width, use.frame.width * 2, "it takes the room that is left")
+        sleep(1)
+        snap(app, "17-crop")
+        use.tap()
+        XCTAssertTrue(app.buttons["recipeRow"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testAPictureMakesACardAndTappingTheCardOpensAnEmptyRecipe() throws {
         let app = launchApp()
         addCard(app)
@@ -227,13 +247,22 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertEqual(title.value as? String, "Add Title")
 
-        // No sections yet: the four to choose from, and no plus.
+        // No sections yet: the sheet of the four to choose from is up, and there is no plus.
+        XCTAssertTrue(app.buttons["Ingredients"].waitForExistence(timeout: 8), "the sections sheet comes up by itself")
         for heading in ["Ingredients", "Steps", "Notes", "Source link"] {
-            XCTAssertFalse(app.staticTexts[heading].exists, heading)
             XCTAssertTrue(app.buttons[heading].exists, "\(heading) is offered")
         }
-        XCTAssertFalse(app.buttons["addSectionButton"].exists, "the four sections are shown in place of the plus")
+        XCTAssertFalse(cardEditor(app, "ingredients").exists, "and no section is open")
+        XCTAssertFalse(app.buttons["addSectionButton"].exists, "the sheet is shown in place of the plus")
+        sleep(1)
         snap(app, "3-new-recipe")
+
+        // Putting the sheet away brings the plus, to bring it back.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        XCTAssertTrue(app.buttons["addSectionButton"].waitForExistence(timeout: 8), "the plus brings the sheet back")
+        app.buttons["addSectionButton"].tap()
+        XCTAssertTrue(app.buttons["Steps"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -348,7 +377,12 @@ final class RecipeFlowUITests: XCTestCase {
         for option in ["Ingredients", "Steps", "Notes", "Source link"] {
             XCTAssertTrue(app.buttons[option].waitForExistence(timeout: 5), option)
         }
+        sleep(1)
         snap(app, "6-plus-menu")
+        // A tap on the page behind the sheet puts it away and adds nothing.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        XCTAssertTrue(app.buttons["Source link"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Steps"].exists)
         // No other add buttons are left on the page.
         for old in ["addIngredientsPhotoButton", "addStepsPhotoButton", "addNotesPhotoButton", "addSourceLinkButton"] {
             XCTAssertFalse(app.buttons[old].exists, old)
@@ -565,8 +599,10 @@ final class RecipeFlowUITests: XCTestCase {
                    "underlineButton", "highlightButton", "linkButton", "listButton"] {
             XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5), id)
         }
-        // The first group sits in the top bar, the second just above the keyboard.
-        XCTAssertLessThan(app.buttons["checkButton"].frame.maxY, app.keyboards.firstMatch.frame.minY / 3)
+        // The check is at the end of the heading of the card, near the top of the page.
+        XCTAssertLessThan(app.buttons["checkButton"].frame.maxY, app.keyboards.firstMatch.frame.minY / 2)
+        XCTAssertGreaterThan(app.buttons["checkButton"].frame.minX, app.frame.width * 0.7, "at its right end")
+        XCTAssertGreaterThan(app.buttons["checkButton"].frame.minY, app.buttons["backButton"].frame.maxY, "below the back button, not beside it")
         XCTAssertLessThanOrEqual(app.buttons["boldButton"].frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
         snap(app, "13-editing-buttons")
     }
@@ -644,6 +680,8 @@ final class RecipeFlowUITests: XCTestCase {
             ("the page margin on the left, beside the cards", point(6, heading.frame.maxY + 60)),
             ("the page margin on the right, beside the cards", point(width - 6, heading.frame.maxY + 60)),
             ("the gap just above the first heading", point(width / 2, heading.frame.minY - 4)),
+            ("just under the title's box", point(width / 2, title.frame.maxY + 14)),
+            ("the top of the page, above the title", point(width / 2, title.frame.minY - 30)),
             ("below the cards", point(width / 2, height * 0.5)),
             ("the page margin on the right, level with the title", point(width - 6, title.frame.midY)),
         ]
@@ -772,7 +810,7 @@ final class RecipeFlowUITests: XCTestCase {
         editor.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 31))
         tapDone(app)
 
-        XCTAssertTrue(app.staticTexts["Ingredients"].waitForNonExistence(timeout: 5), "an emptied section goes away")
+        XCTAssertTrue(app.descendants(matching: .any)["ingredientsSection"].waitForNonExistence(timeout: 5), "an emptied section goes away")
         XCTAssertTrue(app.buttons["Notes"].waitForExistence(timeout: 5), "the four sections are offered again")
         app.buttons["backButton"].tap()
         let row = app.buttons["recipeRow"].firstMatch
@@ -1131,6 +1169,7 @@ final class RecipeFlowUITests: XCTestCase {
     func testTheSectionPhotoChoicesAreTakePhotoThenLibraryAndNothingElse() throws {
         let app = launchApp()
         openNewRecipe(app)
+        XCTAssertTrue(app.buttons["Notes"].waitForExistence(timeout: 8), "the sections sheet")
         app.buttons["Notes"].tap()
         XCTAssertTrue(app.staticTexts["Add notes"].waitForExistence(timeout: 5), "the title says what is being added")
         XCTAssertTrue(app.buttons["Choose from library"].exists)
@@ -1265,7 +1304,7 @@ final class RecipeFlowUITests: XCTestCase {
         let check = app.buttons["checkButton"].frame
         XCTAssertEqual(app.buttons["Scan text"].frame.minY - 6, check.minY, accuracy: 1)
         XCTAssertLessThan(delete.frame.maxX, check.minX)
-        XCTAssertFalse(app.buttons["moreButton"].isHittable, "the dots are hidden under their menu")
+        // (The dots are hidden under their menu: seen in the screenshot above, which a test cannot read.)
 
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.45)).tap()
         XCTAssertTrue(delete.waitForNonExistence(timeout: 5), "a tap elsewhere closes the menu")

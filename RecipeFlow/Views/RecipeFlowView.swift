@@ -46,6 +46,12 @@ struct RecipeFlowView: View {
     @State private var photoProblem: (section: RecipeSection, text: String)?
 
     @State private var showLinkEditor = false
+    /// The sheet of the four sections. A recipe with nothing in it has it up as its first screen.
+    @State private var showSectionSheet = false
+    /// The sheet was put away without a choice, so the plus is there to bring it back.
+    @State private var sectionSheetDismissed = false
+    /// Where the title's box is on the screen, so a tap outside it can tell it is outside.
+    @State private var titleFrame = CGRect.zero
     /// The next change of the draft was made here, not typed.
     @State private var ignoreNextDraftChange = false
     /// Earlier states of the card being edited, newest last, for the undo button.
@@ -65,6 +71,13 @@ struct RecipeFlowView: View {
             // The title stays where it is while the sections scroll below it. It is 6 points higher than the
             // page used to have it, clear of the buttons above, with the sections where they were.
             titleField
+                .background(
+                    GeometryReader { box in
+                        Color.clear
+                            .onAppear { titleFrame = box.frame(in: .global) }
+                            .onChange(of: box.frame(in: .global)) { _, frame in titleFrame = frame }
+                    }
+                )
                 .padding(.horizontal, 16)
                 .padding(.top, 46)
                 .padding(.bottom, 2)
@@ -73,11 +86,13 @@ struct RecipeFlowView: View {
             sectionsScroll
         }
         .background(Theme.background.ignoresSafeArea())
+        // While the title is typed into, a tap anywhere but on its box saves it, wherever the tap lands.
+        .background(TapOutsideSaves(isActive: focus == .title, inside: titleFrame) { closeKeyboard() })
         // The top bar is drawn here, above the page, so the title can sit up beside it without a bar over it.
         .overlay(alignment: .top) { topBar }
         // The dots menu is drawn here, as wide as its words need. A tap anywhere else closes it.
-        .overlay {
-            if showMoreMenu, editing != nil { moreMenu }
+        .overlayPreferenceValue(SaveAnchorKey.self) { anchor in
+            if showMoreMenu, editing != nil, let anchor { moreMenu(at: anchor) }
         }
         .onChange(of: editing) { showMoreMenu = false }
         .navigationBarBackButtonHidden(true)
@@ -87,6 +102,32 @@ struct RecipeFlowView: View {
         .onAppear { richText.openLink = { showLinkEditor = true } }
         .onChange(of: focus) { old, new in
             if old == .title, new != .title { saveTitle() }
+            // The keyboard would cover the sheet.
+            if new != nil, showSectionSheet { closeSectionSheet() }
+        }
+        .overlay {
+            ZStack(alignment: .bottom) {
+                if showSectionSheet {
+                    // Behind the sheet, a tap puts it away. A recipe with nothing in it has the sheet up as its first
+                    // screen, so its page behind stays in use.
+                    if !isEmpty {
+                        Color.black.opacity(0.18)
+                            .ignoresSafeArea()
+                            .onTapGesture { closeSectionSheet() }
+                            .transition(.opacity)
+                            .accessibilityHidden(true)
+                    }
+                    SectionSheet(choose: chooseFromSectionSheet, close: closeSectionSheet)
+                        .transition(.move(edge: .bottom))
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .allowsHitTesting(showSectionSheet)
+            .animation(.easeOut(duration: 0.28), value: showSectionSheet)
+        }
+        .onAppear { showSectionSheetIfEmpty() }
+        .onChange(of: isEmpty) { _, empty in
+            if empty { showSectionSheetIfEmpty() }
         }
         .onDisappear {
             saveTitle()
@@ -110,7 +151,7 @@ struct RecipeFlowView: View {
         )
     }
 
-    /// Back on the left; while a card is edited, undo (once something was typed or pasted), more and save on the right.
+    /// Back, on the left. Undo, more and save are above the section being edited, see `editingButtons`.
     private var topBar: some View {
         HStack(spacing: 6) {
             Button { dismiss() } label: {
@@ -126,30 +167,29 @@ struct RecipeFlowView: View {
             .accessibilityIdentifier("backButton")
 
             Spacer()
-
-            if editing != nil {
-                // Placed so the dots look centred between the undo arrow and the check circle: the circle fills its
-                // square, but the arrow and the dots leave room around them in theirs.
-                HStack(spacing: 0) {
-                    if !undoStack.isEmpty { UndoButton(action: undo) }
-                    MoreButton { showMoreMenu.toggle() }
-                }
-                // The dots' menu opens in their place, so they (and undo, under it) are not seen through it.
-                // They keep their room, so nothing moves.
-                .opacity(showMoreMenu ? 0 : 1)
-                .padding(.trailing, 6)
-                SaveButton { closeKeyboard() }
-            }
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
     }
 
-    private var moreMenu: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { showMoreMenu = false }
+    /// The dots' menu, drawn over the whole page. Its top is level with the top of the check button, and it ends just
+    /// before it.
+    private func moreMenu(at anchor: Anchor<CGRect>) -> some View {
+        GeometryReader { screen in
+            let check = screen[anchor]
+            ZStack(alignment: .topTrailing) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { showMoreMenu = false }
+                morePanel
+                    .padding(.top, check.minY)
+                    .padding(.trailing, screen.size.width - check.minX + 12)
+            }
+            .frame(width: screen.size.width, height: screen.size.height, alignment: .topTrailing)
+        }
+    }
+
+    private var morePanel: some View {
             MorePanel(
                 scan: {
                     showMoreMenu = false
@@ -163,9 +203,6 @@ struct RecipeFlowView: View {
                     deleteSection()
                 }
             )
-            // Its top level with the top of the check button, ending just before it.
-            .padding(.trailing, 72)
-        }
     }
 
     private var sectionsScroll: some View {
@@ -192,15 +229,11 @@ struct RecipeFlowView: View {
                         plainSection("Source link") { sourceLink }
                     }
 
-                    // A recipe with nothing in it shows the four sections to choose from, in place of a button.
-                    // Once it has a section, one add button stays below the last. Both are away while the keyboard
-                    // is up, so Scan text is then the way to add a photo's text.
-                    if editing == nil, focus == nil {
-                        if isEmpty {
-                            sectionChoices
-                        } else {
-                            addSectionMenu
-                        }
+                    // The one add button stays below the last section. A recipe with nothing in it has the sections
+                    // sheet up instead, until it is put away. The button is away while the keyboard is up, so
+                    // Scan text is then the way to add a photo's text.
+                    if editing == nil, focus == nil, !isEmpty || sectionSheetDismissed {
+                        addSectionButton
                     }
                     if let photoProblem {
                         Text(photoProblem.text)
@@ -297,6 +330,24 @@ struct RecipeFlowView: View {
         .accessibilityIdentifier(title.lowercased() + "Section")
     }
 
+    /// Undo (once something was typed or pasted), more and save, for the card being edited.
+    private var editingButtons: some View {
+        // Placed so the dots look centred between the undo arrow and the check circle: the circle fills its
+        // square, but the arrow and the dots leave room around them in theirs.
+        HStack(spacing: 6) {
+            HStack(spacing: 0) {
+                if !undoStack.isEmpty { UndoButton(action: undo) }
+                MoreButton { showMoreMenu.toggle() }
+            }
+            // The dots' menu opens in their place, so they (and undo, under it) are not seen through it.
+            // They keep their room, so nothing moves.
+            .opacity(showMoreMenu ? 0 : 1)
+            .padding(.trailing, 6)
+            SaveButton { closeKeyboard() }
+                .anchorPreference(key: SaveAnchorKey.self, value: .bounds) { $0 }
+        }
+    }
+
     /// A card that is edited by tapping it. Its heading has a plus for adding more by photo.
     private func editableSection<Content: View>(
         _ section: RecipeSection,
@@ -304,7 +355,15 @@ struct RecipeFlowView: View {
         @ViewBuilder display: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            heading(title)
+            // While the card is edited, undo, the dots and the check are at the end of its heading. They are drawn
+            // over the row, so the page does not move when they come.
+            HStack(spacing: 0) {
+                heading(title)
+                Spacer(minLength: 0)
+            }
+            .overlay(alignment: .trailing) {
+                if editing == section { editingButtons }
+            }
 
             if editing == section {
                 editor(for: section)
@@ -344,52 +403,42 @@ struct RecipeFlowView: View {
         choosingPhoto = true
     }
 
-    /// The four sections, open on a new recipe's empty page in place of the plus.
-    private var sectionChoices: some View {
-        VStack(spacing: 0) {
-            ForEach(Array([RecipeSection.ingredients, .steps, .notes].enumerated()), id: \.offset) { _, section in
-                choiceRow(section.noun.capitalized) { addSection(section) }
-            }
-            choiceRow("Source link") { showLinkEditor = true }
-        }
-        .padding(.vertical, 10)
-        .frame(width: 250)
-        .background(RoundedRectangle(cornerRadius: 28).fill(Color(red: 249 / 255, green: 244 / 255, blue: 200 / 255)))
-        .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
-        .frame(maxWidth: .infinity)
-        .accessibilityIdentifier("sectionChoices")
-    }
-
-    private func choiceRow(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 20))
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 27)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    /// The only add button: a plus that drops down the four sections. Choosing one asks for a photo
-    /// (or, for the source link, opens its editor); the section then appears in its place above the plus.
-    private var addSectionMenu: some View {
-        Menu {
-            ForEach([RecipeSection.ingredients, .steps, .notes], id: \.self) { section in
-                Button(section.noun.capitalized) { addSection(section) }
-            }
-            Button("Source link") { showLinkEditor = true }
-        } label: {
+    /// The only add button: a plus that brings up the sheet of the four sections.
+    private var addSectionButton: some View {
+        Button { showSectionSheet = true } label: {
             Image(systemName: "plus")
                 .font(.system(size: 28, weight: .bold))
                 .foregroundStyle(Theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 64)
                 .background(RoundedRectangle(cornerRadius: 16).fill(Theme.field))
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Add a section")
         .accessibilityIdentifier("addSectionButton")
+    }
+
+    /// The sheet was put away without a choice, so the plus is there to bring it back.
+    private func closeSectionSheet() {
+        showSectionSheet = false
+        sectionSheetDismissed = true
+    }
+
+    private func chooseFromSectionSheet(_ choice: SectionChoice) {
+        showSectionSheet = false
+        switch choice {
+        case .text(let section): addSection(section)
+        case .sourceLink: showLinkEditor = true
+        }
+    }
+
+    /// A recipe with nothing in it opens with the sheet up, a moment after the page has arrived.
+    private func showSectionSheetIfEmpty() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard isEmpty, editing == nil, focus == nil, !showSectionSheet, !choosingPhoto, !showLinkEditor else { return }
+            sectionSheetDismissed = false
+            showSectionSheet = true
+        }
     }
 
     /// For UI tests: the text a photo of this section "contains", from the launch arguments.
@@ -601,7 +650,11 @@ struct RecipeFlowView: View {
     private func returnToEditing() {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
-            if !photoBusy, let editing, !sectionFocused { requestFocus(editing) }
+            guard !photoBusy, let editing else { return }
+            if !sectionFocused { requestFocus(editing) }
+            // The card may never have had the keyboard, if the choices came up before it could take it: ask the
+            // text itself, since the page only asks for a keyboard when its own state changes.
+            if let text = richText.textView, text.window != nil, !text.isFirstResponder { text.becomeFirstResponder() }
         }
     }
 
@@ -754,10 +807,6 @@ struct RecipeFlowView: View {
 
 // MARK: - Buttons shown while a card is edited (placeholders)
 
-private enum EditingStyle {
-    static let gold = Color(red: 0.89, green: 0.69, blue: 0.22)
-}
-
 /// The undo button, with no plate behind it, shown beside the back button once something was typed or pasted.
 private struct UndoButton: View {
     let action: () -> Void
@@ -773,6 +822,15 @@ private struct UndoButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Undo")
         .accessibilityIdentifier("undoButton")
+    }
+}
+
+/// Where the check is, so the dots' menu can be drawn level with it.
+private struct SaveAnchorKey: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>?
+
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
     }
 }
 
@@ -839,11 +897,12 @@ private struct SaveButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
+            // No plate behind it, like undo and the dots. The whole 44-point square takes the tap.
             Image(systemName: "checkmark")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Theme.ink)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(EditingStyle.gold))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Save")
@@ -852,6 +911,70 @@ private struct SaveButton: View {
 }
 
 /// Keeps the swipe from the left edge going back, which the system turns off when its own top bar is hidden.
+/// A tap anywhere on the screen that is not inside `inside`, while `isActive`. It listens on the window, beside
+/// whatever the tap lands on, so nothing under the finger is missed or held up: the tap still goes on to it.
+private struct TapOutsideSaves: UIViewRepresentable {
+    let isActive: Bool
+    let inside: CGRect
+    let action: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        context.coordinator.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.isActive = isActive
+        coordinator.inside = inside
+        coordinator.action = action
+        coordinator.attachIfNeeded()
+    }
+
+    static func dismantleUIView(_ view: UIView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        weak var view: UIView?
+        var isActive = false
+        var inside = CGRect.zero
+        var action: () -> Void = {}
+        private var recognizer: UITapGestureRecognizer?
+
+        func attachIfNeeded() {
+            guard recognizer == nil, let window = view?.window else {
+                // Not in a window yet: try again once the view has been placed.
+                if recognizer == nil { DispatchQueue.main.async { [weak self] in self?.attachIfNeeded() } }
+                return
+            }
+            let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesBegan = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            recognizer = tap
+        }
+
+        func detach() {
+            recognizer.map { $0.view?.removeGestureRecognizer($0) }
+            recognizer = nil
+        }
+
+        @objc private func tapped(_ tap: UITapGestureRecognizer) {
+            guard isActive, tap.state == .ended else { return }
+            if !inside.contains(tap.location(in: nil)) { action() }
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
 private struct SwipeBackEnabler: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController { Controller() }
     func updateUIViewController(_ controller: UIViewController, context: Context) {}
