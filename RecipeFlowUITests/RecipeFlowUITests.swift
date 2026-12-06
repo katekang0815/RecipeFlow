@@ -1230,6 +1230,9 @@ final class RecipeFlowUITests: XCTestCase {
         soup.swipeLeft()
         let delete = app.buttons["Delete"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5), "swiping left shows Delete")
+        XCTAssertFalse(app.staticTexts["Delete"].exists, "the bin has no words with it")
+        sleep(1)
+        snap(app, "18-swipe-delete")
         delete.tap()
 
         XCTAssertTrue(soup.waitForNonExistence(timeout: 5), "the recipe is gone")

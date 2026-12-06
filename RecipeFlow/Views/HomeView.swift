@@ -19,6 +19,14 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
+    /// The delete button of a name in the search list: a cream bin on a burnt orange plate.
+    private static let burntOrange = Color(red: 201 / 255, green: 79 / 255, blue: 37 / 255)
+    private static let creamBin: UIImage = {
+        let cream = UIColor(red: 252 / 255, green: 250 / 255, blue: 238 / 255, alpha: 1)
+        let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
+        return UIImage(systemName: "trash", withConfiguration: configuration)!.withTintColor(cream, renderingMode: .alwaysOriginal)
+    }()
+
     private let margin: CGFloat = 16
     private let gap: CGFloat = 12
 
@@ -62,8 +70,12 @@ struct HomeView: View {
                                             Button(role: .destructive) {
                                                 recipe.delete(from: context)
                                             } label: {
-                                                Label("Delete", systemImage: "trash")
+                                                // Just the bin, in cream on a burnt orange plate. It is given as a
+                                                // picture, so it keeps its own colour.
+                                                Image(uiImage: Self.creamBin)
                                             }
+                                            .tint(Self.burntOrange)
+                                            .accessibilityLabel("Delete")
                                         }
                                 }
                                 // A list does not pass taps through, so its empty part is a last row that takes them.
