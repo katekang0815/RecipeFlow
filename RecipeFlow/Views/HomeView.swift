@@ -19,12 +19,11 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
-    /// The delete button of a name in the search list: a cream bin on a burnt orange plate.
-    private static let burntOrange = Color(red: 201 / 255, green: 79 / 255, blue: 37 / 255)
-    private static let creamBin: UIImage = {
-        let cream = UIColor(red: 252 / 255, green: 250 / 255, blue: 238 / 255, alpha: 1)
+    /// The delete button of a name in the search list: a burnt orange bin.
+    private static let orangeBin: UIImage = {
+        let orange = UIColor(red: 201 / 255, green: 79 / 255, blue: 37 / 255, alpha: 1)
         let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-        return UIImage(systemName: "trash", withConfiguration: configuration)!.withTintColor(cream, renderingMode: .alwaysOriginal)
+        return UIImage(systemName: "trash", withConfiguration: configuration)!.withTintColor(orange, renderingMode: .alwaysOriginal)
     }()
 
     private let margin: CGFloat = 16
@@ -70,11 +69,11 @@ struct HomeView: View {
                                             Button(role: .destructive) {
                                                 recipe.delete(from: context)
                                             } label: {
-                                                // Just the bin, in cream on a burnt orange plate. It is given as a
-                                                // picture, so it keeps its own colour.
-                                                Image(uiImage: Self.creamBin)
+                                                // Just the bin, in burnt orange, with no plate: the plate is the
+                                                // page's own colour. It is given as a picture, so it keeps its colour.
+                                                Image(uiImage: Self.orangeBin)
                                             }
-                                            .tint(Self.burntOrange)
+                                            .tint(Theme.background)
                                             .accessibilityLabel("Delete")
                                         }
                                 }

@@ -522,6 +522,8 @@ struct RecipeFlowView: View {
     /// The text or its look was changed by typing or by a button. Typing in quick succession is one undo step.
     private func editorChanged(_ text: String, _ runs: [FormatRun]) {
         guard text != draft || runs != draftRuns else { return }
+        // Typing or pasting is the answer to the photo choices: they go.
+        if choosingPhoto, text != draft { choosingPhoto = false }
         recordUndoStep(text: draft, runs: draftRuns, becoming: text)
         if editing == .steps, let numbered = StepEditing.numberingPaste(old: draft, new: text) {
             // Pasted lines are numbered as they arrive.
@@ -875,7 +877,7 @@ private struct MorePanel: View {
         VStack(spacing: 0) {
             row("Scan text", icon: "viewfinder", color: .primary, action: scan)
             Divider().padding(.horizontal, sideRoom)
-            row("Add from library", icon: "photo.on.rectangle", color: .primary, action: addFromLibrary)
+            row("Add from library", icon: nil, color: .primary, action: addFromLibrary)
             Divider().padding(.horizontal, sideRoom)
             row("Delete section", icon: "trash", color: .red, action: delete)
         }
@@ -885,12 +887,21 @@ private struct MorePanel: View {
         .shadow(color: .black.opacity(0.15), radius: 18, y: 8)
     }
 
-    private func row(_ title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {
+    /// `icon` is a system symbol's name, or nil for the drawn picture.
+    private func row(_ title: String, icon: String?, color: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 19))
-                    .frame(width: 24)
+                Group {
+                    if let icon {
+                        Image(systemName: icon).font(.system(size: 19))
+                    } else {
+                        PictureIcon()
+                            // As thick as the lines of the symbols beside it.
+                            .stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                            .frame(width: 22, height: 22)
+                    }
+                }
+                .frame(width: 24)
                 Text(title)
                     .font(.system(size: 17))
             }
@@ -901,6 +912,25 @@ private struct MorePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A picture: a rounded square with a ringed sun and the line of a hill. The system's own picture symbol is wider and
+/// filled in. Drawn on a grid of 24 by 24.
+private struct PictureIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 24
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+
+        var path = Path(roundedRect: CGRect(origin: point(3, 3), size: CGSize(width: 18 * unit, height: 18 * unit)),
+                        cornerRadius: 3 * unit)
+        path.addEllipse(in: CGRect(origin: point(7, 7), size: CGSize(width: 4 * unit, height: 4 * unit)))
+        // Up from the bottom edge to the crest, and down to the right edge.
+        path.move(to: point(6, 21))
+        path.addLine(to: point(15, 12.2))
+        path.addQuadCurve(to: point(17.6, 12.2), control: point(16.3, 11))
+        path.addLine(to: point(21, 15.5))
+        return path
     }
 }
 

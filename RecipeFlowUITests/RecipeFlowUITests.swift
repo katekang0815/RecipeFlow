@@ -445,6 +445,26 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["2 cups flour"].exists, "the other section is untouched")
     }
 
+    /// On iOS 26 the choices are a pop-up with the keyboard still in use under it. Before that they are a sheet that
+    /// takes the keyboard, so there is nothing to type into while they are up.
+    @MainActor
+    func testTypingInTheNewSectionPutsThePhotoChoicesAway() throws {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 else {
+            throw XCTSkip("the choices take the keyboard before iOS 26")
+        }
+        let app = launchWithRecipe(ingredients: "2 cups flour")
+        app.buttons["addSectionButton"].tap()
+        app.buttons["Notes"].tap()
+        XCTAssertTrue(app.buttons["Choose from library"].waitForExistence(timeout: 8))
+        let editor = cardEditor(app, "notes")
+        waitForKeyboard(app)
+        editor.typeText("R")
+        XCTAssertTrue(app.buttons["Choose from library"].waitForNonExistence(timeout: 5), "typing puts the choices away")
+        editor.typeText("est the dough.")
+        XCTAssertEqual(editor.value as? String, "Rest the dough.")
+        snap(app, "20-typing-after-choices")
+    }
+
     @MainActor
     func testAnEmptySectionLeftEmptyGoesAwayWhenSaved() throws {
         let app = launchWithRecipe(ingredients: "2 cups flour\n1 cup water\n3 eggs")

@@ -82,7 +82,7 @@ private struct PhotoSource: ViewModifier {
     @State private var showCamera = false
     @State private var showCameraDenied = false
     /// A library photo waiting to be cropped.
-    @State private var photoToCrop: UIImage?
+    @State private var photoToCrop: CropItem?
 
     /// UI tests cannot drive the system photo picker, so with this launch argument
     /// "Choose from library" hands over a made-up picture.
@@ -122,10 +122,7 @@ private struct PhotoSource: ViewModifier {
                     libraryPhoto(data.flatMap(UIImage.init(data:)))
                 }
             }
-            .fullScreenCover(item: Binding(
-                get: { photoToCrop.map(CropItem.init) },
-                set: { if $0 == nil { photoToCrop = nil } }
-            )) { item in
+            .fullScreenCover(item: $photoToCrop) { item in
                 CropView(
                     image: item.image,
                     onDone: { image in
@@ -156,12 +153,14 @@ private struct PhotoSource: ViewModifier {
     /// A photo from the library: cropped first when asked to, otherwise handed on as it is.
     private func libraryPhoto(_ image: UIImage?) {
         if cropsLibraryPhotos, let image {
-            photoToCrop = ImageCropper.upright(image)
+            photoToCrop = CropItem(image: ImageCropper.upright(image))
         } else {
             onImage(image)
         }
     }
 
+    /// One photo to crop, with one identity for as long as it is on screen. A new identity on each redraw would make
+    /// the crop screen present itself again whenever the page behind it changed.
     private struct CropItem: Identifiable {
         let image: UIImage
         let id = UUID()
