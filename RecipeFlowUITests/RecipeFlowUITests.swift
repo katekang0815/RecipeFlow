@@ -1199,6 +1199,30 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
+    func testAddFromLibraryInTheMoreMenuAddsThePhotosTextToTheCard() throws {
+        let app = launchApp(photoText: ["notes": "Rest the dough."])
+        openNewRecipe(app)
+        fill(app, "Notes")
+        app.staticTexts["noteText"].tap()
+        XCTAssertTrue(cardEditor(app, "notes").waitForExistence(timeout: 5))
+        waitForKeyboard(app)
+
+        app.buttons["moreButton"].tap()
+        let library = app.buttons["Add from library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        // Between Scan text and Delete section.
+        XCTAssertGreaterThan(library.frame.minY, app.buttons["Scan text"].frame.minY)
+        XCTAssertLessThan(library.frame.minY, app.buttons["Delete section"].frame.minY)
+        sleep(1)
+        snap(app, "19-dots-menu-library")
+        library.tap()
+        XCTAssertTrue(app.buttons["usePhotoButton"].waitForExistence(timeout: 5), "cropped first")
+        app.buttons["usePhotoButton"].tap()
+        let added = NSPredicate { _, _ in (self.cardEditor(app, "notes").value as? String)?.contains("Rest the dough.\nRest the dough.") == true }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: added, object: nil)], timeout: 15), .completed, "the photo's text was added after the note")
+    }
+
+    @MainActor
     func testTheLinkButtonAboveTheKeyboardOpensTheSourceLinkPopUp() throws {
         let app = launchApp(photoText: ["notes": "Rest the dough."])
         openNewRecipe(app)

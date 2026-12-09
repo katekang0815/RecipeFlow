@@ -36,6 +36,8 @@ struct RecipeFlowView: View {
     @StateObject private var richText = RichTextController()
     /// The scan button asks the camera to open, to read text into the card being edited.
     @State private var scanRequest = false
+    /// "Add from library" in the dots' menu was tapped.
+    @State private var libraryRequest = false
 
     /// The card a photo is being added to, and a problem reading it.
     @State private var photoTarget: RecipeSection?
@@ -135,7 +137,7 @@ struct RecipeFlowView: View {
         }
         .photoTextSource(
             title: "Add \(photoTarget?.noun ?? "")",
-            isChoosing: $choosingPhoto, scan: $scanRequest,
+            isChoosing: $choosingPhoto, scan: $scanRequest, library: $libraryRequest,
             onBusyChange: { busy in
                 photoBusy = busy
                 if !busy { returnToEditing() }
@@ -197,6 +199,13 @@ struct RecipeFlowView: View {
                     guard let editing else { return }
                     photoTarget = editing
                     scanRequest = true
+                },
+                addFromLibrary: {
+                    showMoreMenu = false
+                    // The same, with a photo that is already in the library.
+                    guard let editing else { return }
+                    photoTarget = editing
+                    libraryRequest = true
                 },
                 delete: {
                     showMoreMenu = false
@@ -852,11 +861,12 @@ private struct MoreButton: View {
     }
 }
 
-/// Scan text (a photo read into the card being edited, the same as "Take photo" when adding a section) and
-/// Delete section. The panel is only as wide as its longest row, with the same room on the left and the right.
+/// Scan text and Add from library (a photo taken, or picked from the library, read into the card being edited, the
+/// same as when adding a section) and Delete section. The panel is only as wide as its longest row, with the same room on the left and the right.
 /// (The system's own menu has a fixed width, which leaves a wide empty space on the right.)
 private struct MorePanel: View {
     let scan: () -> Void
+    let addFromLibrary: () -> Void
     let delete: () -> Void
 
     private let sideRoom: CGFloat = 20
@@ -864,6 +874,8 @@ private struct MorePanel: View {
     var body: some View {
         VStack(spacing: 0) {
             row("Scan text", icon: "viewfinder", color: .primary, action: scan)
+            Divider().padding(.horizontal, sideRoom)
+            row("Add from library", icon: "photo.on.rectangle", color: .primary, action: addFromLibrary)
             Divider().padding(.horizontal, sideRoom)
             row("Delete section", icon: "trash", color: .red, action: delete)
         }

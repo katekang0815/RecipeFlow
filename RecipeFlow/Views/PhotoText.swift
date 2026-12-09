@@ -34,11 +34,12 @@ extension View {
         title: String,
         isChoosing: Binding<Bool>,
         scan: Binding<Bool> = .constant(false),
+        library: Binding<Bool> = .constant(false),
         onBusyChange: ((Bool) -> Void)? = nil,
         onOutcome: @escaping (PhotoText.Outcome) -> Void
     ) -> some View {
         // A library photo is cropped before it is read, like a camera photo, so only the text wanted is read.
-        photoSource(title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: true, onBusyChange: onBusyChange) { image in
+        photoSource(title: title, isChoosing: isChoosing, scan: scan, library: library, cropsLibraryPhotos: true, onBusyChange: onBusyChange) { image in
             Task {
                 if let image { onOutcome(await PhotoText.read(image)) }
                 else { onOutcome(.problem("Couldn't open that photo.")) }
@@ -53,12 +54,13 @@ extension View {
         title: String,
         isChoosing: Binding<Bool>,
         scan: Binding<Bool> = .constant(false),
+        library: Binding<Bool> = .constant(false),
         cropsLibraryPhotos: Bool = false,
         onBusyChange: ((Bool) -> Void)? = nil,
         onImage: @escaping (UIImage?) -> Void
     ) -> some View {
         modifier(PhotoSource(
-            title: title, isChoosing: isChoosing, scan: scan, cropsLibraryPhotos: cropsLibraryPhotos,
+            title: title, isChoosing: isChoosing, scan: scan, library: library, cropsLibraryPhotos: cropsLibraryPhotos,
             onBusyChange: onBusyChange, onImage: onImage
         ))
     }
@@ -69,6 +71,8 @@ private struct PhotoSource: ViewModifier {
     @Binding var isChoosing: Bool
     /// Set to true to go straight to the camera, as "Take photo" does, without the choices.
     @Binding var scan: Bool
+    /// Set to true to go straight to the library, without the choices.
+    @Binding var library: Bool
     var cropsLibraryPhotos = false
     var onBusyChange: ((Bool) -> Void)?
     var onImage: (UIImage?) -> Void
@@ -103,6 +107,11 @@ private struct PhotoSource: ViewModifier {
                 scan = false
                 // Without a camera (the Simulator) it falls back to the library.
                 if CameraPicker.isAvailable { openCamera() } else { openLibrary() }
+            }
+            .onChange(of: library) { _, requested in
+                guard requested else { return }
+                library = false
+                openLibrary()
             }
             .photosPicker(isPresented: $showLibrary, selection: $pickerItem, matching: .images)
             .onChange(of: pickerItem) { _, item in
