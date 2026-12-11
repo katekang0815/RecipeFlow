@@ -355,9 +355,6 @@ struct RecipeFlowView: View {
             SaveButton { closeKeyboard() }
                 .anchorPreference(key: SaveAnchorKey.self, value: .bounds) { $0 }
         }
-        // One pill behind all three, in the pale yellow of the back button, that the page shows through.
-        .padding(.horizontal, 4)
-        .background(Capsule().fill(Color(red: 0.98, green: 0.97, blue: 0.73).opacity(0.65)))
     }
 
     /// A card that is edited by tapping it. Its heading has a plus for adding more by photo.
@@ -943,8 +940,9 @@ private struct SaveButton: View {
     var body: some View {
         Button(action: action) {
             // No plate of its own: the bar it sits in has one. The whole 44-point square takes the tap.
+            // As light as the dots and the undo arrow beside it.
             Image(systemName: "checkmark")
-                .font(.system(size: 22, weight: .bold))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(Theme.ink)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
