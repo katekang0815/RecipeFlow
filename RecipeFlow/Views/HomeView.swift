@@ -19,9 +19,6 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
-    /// The name in the search list that is swiped open, or asking to be deleted, if one is.
-    @State private var openNameRow: AnyHashable?
-
     private let margin: CGFloat = 16
     private let gap: CGFloat = 12
 
@@ -58,9 +55,6 @@ struct HomeView: View {
                             List {
                                 ForEach(shownRecipes) { recipe in
                                     SwipeToDeleteRow(
-                                        id: AnyHashable(recipe.persistentModelID),
-                                        openRow: $openNameRow,
-                                        title: recipe.displayTitle,
                                         onTap: { path.append(recipe) },
                                         onDelete: { recipe.delete(from: context) }
                                     ) {

@@ -1279,31 +1279,30 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testSwipingANameShowsABinAndTappingItAsksBeforeDeleting() throws {
+    func testSwipingANameShowsKeepAndDeleteAndNothingElse() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         swipeOpen(soup)
 
-        let bin = app.buttons["swipeDeleteButton"]
-        XCTAssertTrue(bin.waitForExistence(timeout: 5), "a small bin is left")
-        XCTAssertFalse(app.buttons["confirmDeleteButton"].exists, "nothing is asked yet")
-        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "and nothing is deleted")
+        XCTAssertTrue(app.buttons["keepButton"].waitForExistence(timeout: 5), "Keep shows")
+        XCTAssertTrue(app.buttons["deleteButton"].exists, "and Delete")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Delete “'")).firstMatch.exists, "no question about the title")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "and nothing is deleted yet")
         sleep(1)
-        snap(app, "18-swipe-bin")
+        snap(app, "18-keep-and-delete")
+    }
 
-        bin.tap()
-        let confirm = app.buttons["confirmDeleteButton"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the row asks")
-        XCTAssertTrue(app.buttons["keepButton"].exists)
-        sleep(1)
-        snap(app, "18-delete-question")
-        let asks = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Delete' AND label CONTAINS 'Soup'")).firstMatch
-        XCTAssertTrue(asks.exists, "it names the recipe")
-        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1, "the other name is a plain row, the asking one is a question")
+    @MainActor
+    func testDeletePicksTheRecipeOut() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        swipeOpen(soup)
+        let delete = app.buttons["deleteButton"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        delete.tap()
 
-        confirm.tap()
-        XCTAssertTrue(app.buttons["confirmDeleteButton"].waitForNonExistence(timeout: 5))
-        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1, "Soup is gone")
+        XCTAssertTrue(soup.waitForNonExistence(timeout: 5), "Soup is gone")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1)
         XCTAssertTrue(app.buttons.matching(identifier: "recipeRow").firstMatch.label.contains("Bread"))
     }
 
@@ -1312,24 +1311,33 @@ final class RecipeFlowUITests: XCTestCase {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         swipeOpen(soup)
-        app.buttons["swipeDeleteButton"].tap()
-        XCTAssertTrue(app.buttons["keepButton"].waitForExistence(timeout: 5))
-        app.buttons["keepButton"].tap()
+        let keep = app.buttons["keepButton"]
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
 
-        XCTAssertTrue(app.buttons["keepButton"].waitForNonExistence(timeout: 5), "the question goes")
+        XCTAssertTrue(keep.waitForNonExistence(timeout: 5), "the buttons go")
+        XCTAssertFalse(app.buttons["deleteButton"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "both names are there")
-        XCTAssertFalse(app.buttons["swipeDeleteButton"].exists, "and the bin is put away too")
     }
 
     @MainActor
-    func testATapOnASwipedOpenNameClosesItWithoutOpeningTheRecipe() throws {
+    func testSwipingFarLeftDoesNotDeleteAndTheButtonsStayUntilOnePicked() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
-        swipeOpen(soup)
-        XCTAssertTrue(app.buttons["swipeDeleteButton"].waitForExistence(timeout: 5))
+        // All the way across.
+        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
+        XCTAssertTrue(app.buttons["deleteButton"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "a long swipe deletes nothing")
+
+        // A tap on the row, a swipe back and waiting change nothing: they stay.
         soup.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["swipeDeleteButton"].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.textFields["searchField"].exists, "still on the home screen")
+        XCTAssertTrue(app.textFields["searchField"].exists, "the recipe did not open")
+        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        sleep(3)
+        XCTAssertTrue(app.buttons["keepButton"].exists, "Keep is still there")
+        XCTAssertTrue(app.buttons["deleteButton"].exists, "and Delete")
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
     }
 
@@ -1340,7 +1348,7 @@ final class RecipeFlowUITests: XCTestCase {
         soup.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.5)))
         sleep(1)
-        XCTAssertFalse(app.buttons["swipeDeleteButton"].exists)
+        XCTAssertFalse(app.buttons["deleteButton"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
         XCTAssertTrue(app.textFields["searchField"].exists, "and the recipe did not open")
     }
