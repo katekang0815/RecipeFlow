@@ -1256,9 +1256,8 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertTrue(app.textFields["sourceLinkField"].exists)
     }
 
-    @MainActor
-    func testSwipingANameInTheSearchListLeftShowsDelete() throws {
-        let app = launchApp()
+    /// Two recipes, Soup and Bread, and the search list open with their names.
+    private func openNameListWithSoupAndBread(_ app: XCUIApplication) -> XCUIElement {
         for name in ["Soup", "Bread"] {
             openNewRecipe(app)
             typeTitle(app, name)
@@ -1268,20 +1267,90 @@ final class RecipeFlowUITests: XCTestCase {
         app.buttons["searchButton"].tap()
         XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
-
         let soup = app.buttons.matching(identifier: "recipeRow").matching(NSPredicate(format: "label CONTAINS 'Soup'")).firstMatch
         XCTAssertTrue(soup.waitForExistence(timeout: 5))
-        soup.swipeLeft()
-        let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5), "swiping left shows Delete")
-        XCTAssertFalse(app.staticTexts["Delete"].exists, "the bin has no words with it")
-        sleep(1)
-        snap(app, "18-swipe-delete")
-        delete.tap()
+        return soup
+    }
 
-        XCTAssertTrue(soup.waitForNonExistence(timeout: 5), "the recipe is gone")
-        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1)
+    /// A swipe to the left that is long enough to leave the bin showing.
+    private func swipeOpen(_ row: XCUIElement) {
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)))
+    }
+
+    @MainActor
+    func testSwipingANameShowsABinAndTappingItAsksBeforeDeleting() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        swipeOpen(soup)
+
+        let bin = app.buttons["swipeDeleteButton"]
+        XCTAssertTrue(bin.waitForExistence(timeout: 5), "a small bin is left")
+        XCTAssertFalse(app.buttons["confirmDeleteButton"].exists, "nothing is asked yet")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "and nothing is deleted")
+        sleep(1)
+        snap(app, "18-swipe-bin")
+
+        bin.tap()
+        let confirm = app.buttons["confirmDeleteButton"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the row asks")
+        XCTAssertTrue(app.buttons["keepButton"].exists)
+        sleep(1)
+        snap(app, "18-delete-question")
+        let asks = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Delete' AND label CONTAINS 'Soup'")).firstMatch
+        XCTAssertTrue(asks.exists, "it names the recipe")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1, "the other name is a plain row, the asking one is a question")
+
+        confirm.tap()
+        XCTAssertTrue(app.buttons["confirmDeleteButton"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1, "Soup is gone")
         XCTAssertTrue(app.buttons.matching(identifier: "recipeRow").firstMatch.label.contains("Bread"))
+    }
+
+    @MainActor
+    func testKeepPutsTheRowBackAndDeletesNothing() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        swipeOpen(soup)
+        app.buttons["swipeDeleteButton"].tap()
+        XCTAssertTrue(app.buttons["keepButton"].waitForExistence(timeout: 5))
+        app.buttons["keepButton"].tap()
+
+        XCTAssertTrue(app.buttons["keepButton"].waitForNonExistence(timeout: 5), "the question goes")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "both names are there")
+        XCTAssertFalse(app.buttons["swipeDeleteButton"].exists, "and the bin is put away too")
+    }
+
+    @MainActor
+    func testATapOnASwipedOpenNameClosesItWithoutOpeningTheRecipe() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        swipeOpen(soup)
+        XCTAssertTrue(app.buttons["swipeDeleteButton"].waitForExistence(timeout: 5))
+        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["swipeDeleteButton"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["searchField"].exists, "still on the home screen")
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
+    }
+
+    @MainActor
+    func testASwipeThatStopsShortSpringsBack() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.5)))
+        sleep(1)
+        XCTAssertFalse(app.buttons["swipeDeleteButton"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
+        XCTAssertTrue(app.textFields["searchField"].exists, "and the recipe did not open")
+    }
+
+    @MainActor
+    func testTappingANameInTheSearchListStillOpensIt() throws {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        soup.tap()
+        XCTAssertTrue(titleField(app).waitForExistence(timeout: 5))
     }
 
     @MainActor

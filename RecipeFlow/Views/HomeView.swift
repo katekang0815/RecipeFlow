@@ -19,12 +19,8 @@ struct HomeView: View {
     @State private var query = ""
     @FocusState private var searchFocused: Bool
 
-    /// The delete button of a name in the search list: a burnt orange bin.
-    private static let orangeBin: UIImage = {
-        let orange = UIColor(red: 201 / 255, green: 79 / 255, blue: 37 / 255, alpha: 1)
-        let configuration = UIImage.SymbolConfiguration(pointSize: 22, weight: .semibold)
-        return UIImage(systemName: "trash", withConfiguration: configuration)!.withTintColor(orange, renderingMode: .alwaysOriginal)
-    }()
+    /// The name in the search list that is swiped open, or asking to be deleted, if one is.
+    @State private var openNameRow: AnyHashable?
 
     private let margin: CGFloat = 16
     private let gap: CGFloat = 12
@@ -61,21 +57,18 @@ struct HomeView: View {
                             // A list, so a name can be swiped to the left to show Delete.
                             List {
                                 ForEach(shownRecipes) { recipe in
-                                    nameRow(for: recipe)
+                                    SwipeToDeleteRow(
+                                        id: AnyHashable(recipe.persistentModelID),
+                                        openRow: $openNameRow,
+                                        title: recipe.displayTitle,
+                                        onTap: { path.append(recipe) },
+                                        onDelete: { recipe.delete(from: context) }
+                                    ) {
+                                        nameRow(for: recipe)
+                                    }
                                         .listRowBackground(Color.clear)
-                                        .listRowSeparator(.hidden)
-                                        .listRowInsets(EdgeInsets(top: 4, leading: margin, bottom: 4, trailing: margin))
-                                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                            Button(role: .destructive) {
-                                                recipe.delete(from: context)
-                                            } label: {
-                                                // Just the bin, in burnt orange, with no plate: the plate is the
-                                                // page's own colour. It is given as a picture, so it keeps its colour.
-                                                Image(uiImage: Self.orangeBin)
-                                            }
-                                            .tint(Theme.background)
-                                            .accessibilityLabel("Delete")
-                                        }
+                                    .listRowSeparator(.hidden)
+                                    .listRowInsets(EdgeInsets(top: 4, leading: margin, bottom: 4, trailing: margin))
                                 }
                                 // A list does not pass taps through, so its empty part is a last row that takes them.
                                 Color.clear
@@ -286,20 +279,20 @@ struct HomeView: View {
 
     /// A recipe as just its name, for the search list.
     private func nameRow(for recipe: Recipe) -> some View {
-        Button { path.append(recipe) } label: {
-            Text(recipe.displayTitle)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.ink)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.field))
-                .contentShape(RoundedRectangle(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(recipe.displayTitle + ", " + summary(of: recipe))
-        .accessibilityIdentifier("recipeRow")
+        // Not a Button: a Button also takes a swipe on it as a tap, and opened the recipe. The row it sits in
+        // (`SwipeToDeleteRow`) tells a tap from a swipe and opens the recipe on a tap.
+        Text(recipe.displayTitle)
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Theme.ink)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.field))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(recipe.displayTitle + ", " + summary(of: recipe))
+            .accessibilityIdentifier("recipeRow")
     }
 
     /// Delete and Edit thumbnail, in a small panel at the bottom right of the card.
