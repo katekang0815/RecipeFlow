@@ -1279,21 +1279,20 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testSwipingANameShowsKeepAndDeleteAndNothingElse() throws {
+    func testSwipingANameShowsOnlyTheBin() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         swipeOpen(soup)
 
-        XCTAssertTrue(app.buttons["keepButton"].waitForExistence(timeout: 5), "Keep shows")
-        XCTAssertTrue(app.buttons["deleteButton"].exists, "and Delete")
-        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Delete “'")).firstMatch.exists, "no question about the title")
+        XCTAssertTrue(app.buttons["deleteButton"].waitForExistence(timeout: 5), "the bin shows")
+        XCTAssertFalse(app.buttons["keepButton"].exists, "and no other button")
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "and nothing is deleted yet")
         sleep(1)
-        snap(app, "18-keep-and-delete")
+        snap(app, "18-bin-only")
     }
 
     @MainActor
-    func testDeletePicksTheRecipeOut() throws {
+    func testTappingTheBinDeletesTheRecipe() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         swipeOpen(soup)
@@ -1307,37 +1306,43 @@ final class RecipeFlowUITests: XCTestCase {
     }
 
     @MainActor
-    func testKeepPutsTheRowBackAndDeletesNothing() throws {
+    func testSlidingTheNameBackToTheRightCancelsTheDelete() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         swipeOpen(soup)
-        let keep = app.buttons["keepButton"]
-        XCTAssertTrue(keep.waitForExistence(timeout: 5))
-        keep.tap()
+        let delete = app.buttons["deleteButton"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
 
-        XCTAssertTrue(keep.waitForNonExistence(timeout: 5), "the buttons go")
-        XCTAssertFalse(app.buttons["deleteButton"].exists)
+        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)))
+        XCTAssertTrue(delete.waitForNonExistence(timeout: 5), "the bin goes with it")
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "both names are there")
+        XCTAssertTrue(app.textFields["searchField"].exists, "and the recipe did not open")
     }
 
     @MainActor
-    func testSwipingFarLeftDoesNotDeleteAndTheButtonsStayUntilOnePicked() throws {
+    func testSwipingFarLeftDoesNotDeleteAndTheBinStaysWhereItWas() throws {
         let app = launchApp()
         let soup = openNameListWithSoupAndBread(app)
         // All the way across.
         soup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)))
-        XCTAssertTrue(app.buttons["deleteButton"].waitForExistence(timeout: 5))
+        let delete = app.buttons["deleteButton"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2, "a long swipe deletes nothing")
+        let place = delete.frame
+        sleep(1)
+        XCTAssertEqual(delete.frame.minX, place.minX, accuracy: 1, "it has come to rest")
+        // The slide is no longer than it was (a little over 100 points), and the bin is in the middle of it.
+        XCTAssertEqual(delete.frame.width, 108, accuracy: 6, "the slide is no longer than before")
+        // The list's right edge is 16 points in from the screen's, and the bin is in the middle of the strip.
+        XCTAssertEqual(delete.frame.midX, app.frame.width - 16 - delete.frame.width / 2, accuracy: 6, "the bin is in the middle of the room the row left")
 
-        // A tap on the row, a swipe back and waiting change nothing: they stay.
+        // A tap on the row, and waiting, change nothing.
         soup.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).tap()
         XCTAssertTrue(app.textFields["searchField"].exists, "the recipe did not open")
-        soup.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: soup.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        sleep(3)
-        XCTAssertTrue(app.buttons["keepButton"].exists, "Keep is still there")
-        XCTAssertTrue(app.buttons["deleteButton"].exists, "and Delete")
+        sleep(2)
+        XCTAssertTrue(delete.exists)
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
     }
 
@@ -1351,6 +1356,42 @@ final class RecipeFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["deleteButton"].exists)
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 2)
         XCTAssertTrue(app.textFields["searchField"].exists, "and the recipe did not open")
+    }
+
+    @MainActor
+    func testTheNameListScrollsUpAndDownWhenThereAreMoreNamesThanFit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-inMemoryStore", "-fakePhoto", "-seedRecipes", "16"]
+        app.launch()
+        XCTAssertTrue(app.buttons["searchButton"].waitForExistence(timeout: 10))
+        app.buttons["searchButton"].tap()
+        XCTAssertTrue(app.textFields["searchField"].waitForExistence(timeout: 5))
+        let first = app.buttons.matching(identifier: "recipeRow").matching(NSPredicate(format: "label BEGINSWITH 'Recipe 1,'")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let last = app.buttons.matching(identifier: "recipeRow").matching(NSPredicate(format: "label BEGINSWITH 'Recipe 16,'")).firstMatch
+        XCTAssertFalse(last.exists && last.isHittable, "the last name is below what fits")
+        let top = first.frame.minY
+
+        // Up with the finger: the list moves, and the last name comes into view.
+        for _ in 0..<4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)))
+        }
+        XCTAssertTrue(last.waitForExistence(timeout: 5))
+        sleep(1)
+        snap(app, "19-scrolled-name-list")
+        // The names that scrolled off are not kept, so the first one is gone from the screen.
+        XCTAssertFalse(first.exists && first.isHittable, "the list moved up")
+        XCTAssertLessThan(last.frame.maxY, app.keyboards.firstMatch.frame.minY, "the last name is above the keyboard, so it can be reached")
+        sleep(1)
+        snap(app, "19-scrolled-name-list")
+
+        // And back down.
+        // (Starting in the list, below the search field, so the drags are the list's.)
+        for _ in 0..<6 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.58)))
+        }
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertEqual(first.frame.minY, top, accuracy: 3, "back at the top")
     }
 
     @MainActor

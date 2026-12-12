@@ -18,6 +18,14 @@ struct RecipeFlowApp: App {
             for: Recipe.self, Ingredient.self, Step.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: inMemory)
         )
+        // UI tests can start with many recipes, with -seedRecipes and a number, to see a list that has to scroll.
+        let arguments = CommandLine.arguments
+        if inMemory, let flag = arguments.firstIndex(of: "-seedRecipes"), flag + 1 < arguments.count,
+           let count = Int(arguments[flag + 1]) {
+            for number in 1...max(1, count) {
+                container.mainContext.insert(Recipe(title: "Recipe \(number)", createdAt: Date(timeIntervalSinceNow: -Double(number))))
+            }
+        }
     }
 
     var body: some Scene {
