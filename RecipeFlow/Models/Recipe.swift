@@ -21,6 +21,8 @@ final class Recipe {
     @Attribute(.externalStorage) var thumbnail: Data?
     /// How parts of the Ingredients, Steps and Notes text look (bold, colour, ...), as JSON. See `Recipe+Formatting`.
     var formatting: Data?
+    /// When it was moved to Recently deleted; nil for a recipe in use. See `Recipe+Deleting`.
+    var deletedAt: Date?
 
     @Relationship(deleteRule: .cascade, inverse: \Ingredient.recipe)
     var ingredients: [Ingredient] = []

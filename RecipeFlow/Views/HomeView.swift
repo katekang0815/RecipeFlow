@@ -8,7 +8,11 @@ import SwiftData
 
 struct HomeView: View {
     @Environment(\.modelContext) private var context
-    @Query(sort: \Recipe.createdAt, order: .reverse) private var recipes: [Recipe]
+    @Environment(\.scenePhase) private var scenePhase
+    /// Every recipe saved, those in Recently deleted too.
+    @Query(sort: \Recipe.createdAt, order: .reverse) private var allRecipes: [Recipe]
+    /// Whether Recently deleted, under the list of names, is unfolded.
+    @State private var showsDeleted = false
     @State private var path: [Recipe] = []
     @State private var choosingThumbnail = false
     /// The recipe whose thumbnail is being changed, or nil when a picture makes a new recipe.
@@ -56,17 +60,16 @@ struct HomeView: View {
                                 ForEach(shownRecipes) { recipe in
                                     SwipeToDeleteRow(
                                         onTap: { path.append(recipe) },
-                                        onDelete: { recipe.delete(from: context) }
+                                        onDelete: { recipe.moveToRecentlyDeleted() }
                                     ) {
                                         nameRow(for: recipe)
                                     }
-                                        .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
-                                    .listRowInsets(EdgeInsets(top: 4, leading: margin, bottom: 4, trailing: margin))
+                                    .modifier(PlainListRow(margin: margin))
                                 }
+                                if !deletedRecipes.isEmpty { recentlyDeleted }
                                 // A list does not pass taps through, so its empty part is a last row that takes them.
                                 Color.clear
-                                    .frame(height: max(80, page.size.height - CGFloat(shownRecipes.count) * 60))
+                                    .frame(height: max(80, page.size.height - listHeight))
                                     .contentShape(Rectangle())
                                     .onTapGesture { tappedThePage() }
                                     .listRowBackground(Color.clear)
@@ -133,6 +136,11 @@ struct HomeView: View {
                 }
             }
             .background(Theme.background.ignoresSafeArea())
+            // What has been in Recently deleted long enough goes for good, when the app is opened or come back to.
+            .onAppear { Recipe.purgeExpired(from: context) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { Recipe.purgeExpired(from: context) }
+            }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Recipe.self) { recipe in
                 RecipeFlowView(recipe: recipe)
@@ -150,6 +158,116 @@ struct HomeView: View {
     /// The search is open and nothing is typed: the recipes show as a list of names. Typing filters the cards.
     private var showsNameList: Bool {
         searching && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// The recipes in use.
+    private var recipes: [Recipe] {
+        allRecipes.filter { $0.deletedAt == nil }
+    }
+
+    /// The recipes in Recently deleted, the latest deleted first.
+    private var deletedRecipes: [Recipe] {
+        allRecipes
+            .filter { $0.deletedAt != nil }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    /// About how tall the rows of the list of names are, to know how much empty room is left under them.
+    private var listHeight: CGFloat {
+        var height = CGFloat(shownRecipes.count) * 60
+        if !deletedRecipes.isEmpty {
+            height += 52
+            if showsDeleted { height += CGFloat(deletedRecipes.count) * 60 + 36 }
+        }
+        return height
+    }
+
+    /// Under the names: the recipes deleted lately, folded away until its heading is tapped.
+    @ViewBuilder private var recentlyDeleted: some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.2)) { showsDeleted.toggle() }
+            // The keyboard would cover what has just unfolded.
+            searchFocused = false
+        } label: {
+            HStack(spacing: 6) {
+                Text("Recently deleted (\(deletedRecipes.count))")
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .rotationEffect(.degrees(showsDeleted ? 90 : 0))
+                Spacer()
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(Theme.ink.opacity(0.65))
+            .padding(.horizontal, 4)
+            .frame(minHeight: 36)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsDeleted ? "Shown" : "Hidden")
+        .accessibilityIdentifier("recentlyDeletedHeader")
+        .modifier(PlainListRow(margin: margin))
+
+        if showsDeleted {
+            ForEach(deletedRecipes) { recipe in
+                SwipeToDeleteRow(
+                    // It has to be restored before it can be opened.
+                    onTap: {},
+                    onDelete: { recipe.delete(from: context) },
+                    deleteLabel: "Delete forever"
+                ) {
+                    deletedRow(for: recipe)
+                } accessory: {
+                    restoreButton(for: recipe)
+                }
+                .modifier(PlainListRow(margin: margin))
+            }
+            Text("Removed for good after \(Recipe.daysKept) days")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.ink.opacity(0.55))
+                .frame(maxWidth: .infinity)
+                .modifier(PlainListRow(margin: margin))
+        }
+    }
+
+    /// A deleted recipe: its name and when it was deleted, fainter than a recipe in use.
+    private func deletedRow(for recipe: Recipe) -> some View {
+        HStack(spacing: 6) {
+            Text(recipe.displayTitle)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.ink.opacity(0.55))
+                .lineLimit(1)
+            Text("· " + recipe.deletedAgo())
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.ink.opacity(0.55))
+                .lineLimit(1)
+                .layoutPriority(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 16)
+        // Room for the restore button.
+        .padding(.trailing, 52)
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.3)))
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(recipe.displayTitle + ", deleted " + recipe.deletedAgo())
+        .accessibilityIdentifier("deletedRow")
+    }
+
+    private func restoreButton(for recipe: Recipe) -> some View {
+        Button {
+            recipe.restoreFromRecentlyDeleted()
+        } label: {
+            Image(systemName: "arrow.uturn.backward")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 52)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Restore")
+        .accessibilityIdentifier("restoreButton")
     }
 
     /// Recipes whose title contains the search text. With nothing typed, every recipe shows.
@@ -263,6 +381,7 @@ struct HomeView: View {
         searching = false
         searchFocused = false
         query = ""
+        showsDeleted = false
     }
 
     /// A tap on an empty part of the page: closes an open card menu, and the search.
@@ -294,7 +413,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 0) {
             menuRow("Delete", systemImage: "trash", color: .red, id: "deleteRecipeButton") {
                 menuRecipe = nil
-                recipe.delete(from: context)
+                recipe.moveToRecentlyDeleted()
             }
             Divider()
             menuRow("Edit thumbnail", systemImage: "pencil", color: Theme.ink, id: "editThumbnailButton") {
@@ -362,6 +481,18 @@ private struct RecipeCard: View {
 #Preview("With recipes") {
     HomeView()
         .modelContainer(PersistenceController.previewContainer(withSample: true))
+}
+
+/// A row of the list of names, with none of the list's own background, line or margins.
+private struct PlainListRow: ViewModifier {
+    let margin: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 4, leading: margin, bottom: 4, trailing: margin))
+    }
 }
 
 /// Where the card with the open menu is on the screen.

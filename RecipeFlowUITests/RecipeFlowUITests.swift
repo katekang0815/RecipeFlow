@@ -1145,6 +1145,12 @@ final class RecipeFlowUITests: XCTestCase {
         app.buttons["Delete"].tap()
         XCTAssertTrue(app.buttons["recipeRow"].waitForNonExistence(timeout: 5), "the card is gone")
         XCTAssertTrue(app.buttons["addRecipeButton"].exists)
+
+        // It is not gone for good: it waits in Recently deleted, under the search.
+        app.buttons["searchButton"].tap()
+        let header = app.buttons["recentlyDeletedHeader"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertEqual(header.label, "Recently deleted (1)")
     }
 
     @MainActor
@@ -1278,6 +1284,12 @@ final class RecipeFlowUITests: XCTestCase {
             .press(forDuration: 0.1, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)))
     }
 
+    /// Touches the bin where it is. On iOS 26 the test runner calls it "not hittable" although a touch there reaches it.
+    @MainActor
+    private func tapBin(_ bin: XCUIElement) {
+        bin.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
     @MainActor
     func testSwipingANameShowsOnlyTheBin() throws {
         let app = launchApp()
@@ -1298,7 +1310,7 @@ final class RecipeFlowUITests: XCTestCase {
         swipeOpen(soup)
         let delete = app.buttons["deleteButton"]
         XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        delete.tap()
+        tapBin(delete)
 
         XCTAssertTrue(soup.waitForNonExistence(timeout: 5), "Soup is gone")
         XCTAssertEqual(app.buttons.matching(identifier: "recipeRow").count, 1)
@@ -1392,6 +1404,60 @@ final class RecipeFlowUITests: XCTestCase {
         }
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertEqual(first.frame.minY, top, accuracy: 3, "back at the top")
+    }
+
+    @MainActor
+    func testADeletedNameGoesToRecentlyDeletedAndCanBeRestored() {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        let header = app.buttons["recentlyDeletedHeader"]
+        XCTAssertFalse(header.exists, "nothing is deleted yet")
+
+        swipeOpen(soup)
+        tapBin(app.buttons["deleteButton"].firstMatch)
+
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        XCTAssertEqual(header.label, "Recently deleted (1)")
+        let deleted = app.descendants(matching: .any)["deletedRow"]
+        XCTAssertFalse(deleted.exists, "it starts folded")
+        snap(app, "recently-deleted-folded")
+
+        header.tap()
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+        XCTAssertTrue(deleted.label.hasSuffix(", deleted today"), deleted.label)
+        snap(app, "recently-deleted-open")
+
+        // Tapping it does not open it.
+        deleted.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        XCTAssertTrue(header.exists)
+
+        app.buttons["restoreButton"].tap()
+        XCTAssertTrue(soup.waitForExistence(timeout: 5), "it is back among the names")
+        XCTAssertFalse(header.exists)
+        XCTAssertFalse(deleted.exists)
+    }
+
+    @MainActor
+    func testADeletedNameCanBeDeletedForever() {
+        let app = launchApp()
+        let soup = openNameListWithSoupAndBread(app)
+        swipeOpen(soup)
+        tapBin(app.buttons["deleteButton"].firstMatch)
+        let header = app.buttons["recentlyDeletedHeader"]
+        XCTAssertTrue(header.waitForExistence(timeout: 5))
+        header.tap()
+        let deleted = app.descendants(matching: .any)["deletedRow"]
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+
+        swipeOpen(deleted)
+        let forever = app.buttons["Delete forever"]
+        XCTAssertTrue(forever.waitForExistence(timeout: 5))
+        snap(app, "recently-deleted-swiped")
+        tapBin(forever)
+
+        XCTAssertTrue(deleted.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(header.exists)
+        XCTAssertFalse(soup.exists)
     }
 
     @MainActor

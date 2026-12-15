@@ -13,6 +13,61 @@ struct RecipePersistenceTests {
     private let ingredients = "40g bread flour\n200g water\n\n580g bread flour"
     private let steps = "1. Mix 40g flour with 200g water. Stir until thick.\n2. Refrigerate for 6 hours.\n3. Bake for 25 minutes."
 
+    // MARK: Recently deleted
+
+    @Test func movingToRecentlyDeletedKeepsTheRecipeAndItsContents() throws {
+        let context = PersistenceController.previewContainer(withSample: false).mainContext
+        let recipe = makeRecipe(ingredients: ingredients, steps: steps, in: context)
+
+        recipe.moveToRecentlyDeleted()
+        try context.save()
+
+        let saved = try #require(try context.fetch(FetchDescriptor<Recipe>()).first)
+        #expect(saved.deletedAt != nil)
+        #expect(saved.ingredients.count == 4)
+        #expect(saved.steps.count == 3)
+
+        saved.restoreFromRecentlyDeleted()
+        #expect(saved.deletedAt == nil)
+    }
+
+    @Test func aDeletedRecipeIsRemovedForGoodAfterThirtyDays() throws {
+        let context = PersistenceController.previewContainer(withSample: false).mainContext
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 24 * 60 * 60
+        let inUse = makeRecipe(ingredients: ingredients, in: context)
+        inUse.title = "In use"
+        let lately = makeRecipe(ingredients: ingredients, in: context)
+        lately.title = "Deleted lately"
+        lately.moveToRecentlyDeleted(at: now - 30 * day + 1)
+        let longAgo = makeRecipe(ingredients: ingredients, steps: steps, in: context)
+        longAgo.title = "Deleted long ago"
+        longAgo.moveToRecentlyDeleted(at: now - 30 * day)
+        try context.save()
+
+        Recipe.purgeExpired(from: context, now: now)
+        try context.save()
+
+        let left = try context.fetch(FetchDescriptor<Recipe>()).map(\.title).sorted()
+        #expect(left == ["Deleted lately", "In use"])
+        #expect(try context.fetch(FetchDescriptor<Step>()).isEmpty, "its steps go with it")
+        #expect(try context.fetch(FetchDescriptor<Ingredient>()).count == 8)
+    }
+
+    @Test func saysHowLongAgoARecipeWasDeletedByTheDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        func date(_ day: Int, _ hour: Int) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: day, hour: hour)))
+        }
+        let recipe = Recipe()
+        recipe.moveToRecentlyDeleted(at: try date(10, 23))
+
+        #expect(recipe.deletedAgo(at: try date(10, 23), calendar: calendar) == "today")
+        #expect(recipe.deletedAgo(at: try date(11, 1), calendar: calendar) == "yesterday")
+        #expect(recipe.deletedAgo(at: try date(15, 8), calendar: calendar) == "5 days ago")
+    }
+
     // MARK: Saving
 
     @Test func savesIngredientsInOrderAsWritten() {

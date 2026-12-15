@@ -7,11 +7,14 @@ import SwiftUI
 
 /// A row that is swiped to the left to show a bin in its place. The row's title stays as it is. Nothing is deleted by the
 /// swipe itself, however far it goes: the bin is tapped to delete. Sliding the row back to the right puts it back.
-struct SwipeToDeleteRow<Content: View>: View {
+struct SwipeToDeleteRow<Content: View, Accessory: View>: View {
     /// A tap on the row, when its buttons are not showing.
     let onTap: () -> Void
     let onDelete: () -> Void
+    var deleteLabel = "Delete"
     @ViewBuilder let content: Content
+    /// A control of the row's own, at its right end. It is over the row's touches, and moves with the row.
+    @ViewBuilder let accessory: Accessory
 
     @State private var offset: CGFloat = 0
     @State private var isOpen = false
@@ -40,6 +43,7 @@ struct SwipeToDeleteRow<Content: View>: View {
                 }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default) { if !isOpen { onTap() } }
+                .overlay(alignment: .trailing) { accessory }
                 .offset(x: offset)
             // Over the row, not under it, so they get a tap whatever the row's own touch area is.
             if offset < 0 { buttons }
@@ -61,7 +65,7 @@ struct SwipeToDeleteRow<Content: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Delete")
+        .accessibilityLabel(deleteLabel)
         .accessibilityIdentifier("deleteButton")
         // Only once the row has come to rest with it showing.
         .accessibilityHidden(!isOpen)
@@ -98,6 +102,13 @@ struct SwipeToDeleteRow<Content: View>: View {
             offset = 0
             isOpen = false
         }
+    }
+}
+
+extension SwipeToDeleteRow where Accessory == EmptyView {
+    /// A row with nothing of its own at the right end.
+    init(onTap: @escaping () -> Void, onDelete: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(onTap: onTap, onDelete: onDelete, content: content, accessory: { EmptyView() })
     }
 }
 
