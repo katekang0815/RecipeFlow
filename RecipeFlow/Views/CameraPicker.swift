@@ -13,7 +13,11 @@ struct CameraPicker: UIViewControllerRepresentable {
     var onCancel: () -> Void
 
     static var isAvailable: Bool {
-        UIImagePickerController.isSourceTypeAvailable(.camera)
+        #if DEBUG
+        // The Simulator has no camera; the App Store screenshots show the button as on a phone.
+        if CommandLine.arguments.contains("-seedShowcase") { return true }
+        #endif
+        return UIImagePickerController.isSourceTypeAvailable(.camera)
     }
 
     func makeUIViewController(context: Context) -> UIImagePickerController {

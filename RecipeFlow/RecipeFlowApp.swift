@@ -26,6 +26,10 @@ struct RecipeFlowApp: App {
                 container.mainContext.insert(Recipe(title: "Recipe \(number)", createdAt: Date(timeIntervalSinceNow: -Double(number))))
             }
         }
+        #if DEBUG
+        // Sample recipes with drawn pictures, for taking the App Store screenshots in the Simulator.
+        if inMemory, arguments.contains("-seedShowcase") { Showcase.seed(into: container.mainContext) }
+        #endif
     }
 
     var body: some Scene {
