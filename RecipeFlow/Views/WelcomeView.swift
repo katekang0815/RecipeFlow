@@ -6,11 +6,11 @@
 import SwiftUI
 import Combine
 
-/// Above the plus when there are no recipes yet: fruit and vegetables taking turns, and an invitation.
+/// Above the plus when there are no recipes yet: vegetables taking turns, and an invitation.
 struct WelcomeView: View {
     private static let icons = [
-        "WelcomeStrawberry", "WelcomeCarrot", "WelcomeBlueberries",
-        "WelcomePomegranate", "WelcomeBeet", "WelcomeRaspberries",
+        // The same four as in the menu of sections.
+        "SectionCarrot", "SectionEggplant", "SectionRadish", "SectionPeas",
     ]
     private static let secondsEach = 1.2
 
@@ -26,7 +26,7 @@ struct WelcomeView: View {
                     .id(shown)
                     .transition(.opacity)
             }
-            .frame(width: 110, height: 110)
+            .frame(width: 84, height: 84)
             .accessibilityHidden(true)
 
             Text("Add your first recipe!")
