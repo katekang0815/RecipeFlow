@@ -4,7 +4,7 @@ title: RecipeFlow Privacy Policy
 
 # RecipeFlow Privacy Policy
 
-Effective date: December 15, 2026
+Effective date: December 16, 2026
 
 RecipeFlow is a recipe notebook for iPhone. This policy explains what the app does with your information. In short: **RecipeFlow does not collect any of it.**
 
@@ -14,7 +14,7 @@ The recipes you write or add (titles, ingredients, steps, notes, source links, f
 
 ## Camera and photos
 
-- **Camera:** if you choose "Take photo", the app uses the camera to read the text of a recipe.
+- **Camera:** if you choose "Take photo", the app uses the camera to read recipe text from a photo, or to take a thumbnail picture for a recipe.
 - **Photo library:** if you choose a photo from your library, the app reads only the photo you pick.
 
 The text in a photo is recognized on your device. Photos are not uploaded, and the app keeps only the text you choose to add and the thumbnail you choose for a recipe.
