@@ -6,8 +6,8 @@
 import SwiftUI
 
 enum Theme {
-    /// Khaki page background from the home screen design.
-    static let background = Color(red: 229 / 255, green: 222 / 255, blue: 165 / 255)
+    /// Soft butter page background (#FAECB1).
+    static let background = Color(red: 250 / 255, green: 236 / 255, blue: 177 / 255)
     /// Dark brown used for buttons and text.
     static let ink = Color(red: 61 / 255, green: 36 / 255, blue: 30 / 255)
     /// Text fields sit on a lighter panel so the text stays readable on the khaki.

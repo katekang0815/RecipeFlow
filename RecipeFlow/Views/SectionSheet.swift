@@ -21,7 +21,7 @@ struct SectionSheet: View {
     @State private var drag: CGFloat = 0
 
     /// The sheet's cream, and the hairline on it.
-    static let paper = Color(red: 245 / 255, green: 243 / 255, blue: 224 / 255)
+    static let paper = Color(red: 253 / 255, green: 246 / 255, blue: 216 / 255)
     private static let hairline = Color(red: 198 / 255, green: 196 / 255, blue: 181 / 255)
     private static let rowHeight: CGFloat = 64
 

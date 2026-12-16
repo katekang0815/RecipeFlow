@@ -161,7 +161,7 @@ struct RecipeFlowView: View {
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Color.black)
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(Color(red: 0.98, green: 0.97, blue: 0.73)))
+                    .background(Circle().fill(Theme.background))
                     .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
