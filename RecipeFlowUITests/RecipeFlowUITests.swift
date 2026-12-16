@@ -1150,7 +1150,7 @@ final class RecipeFlowUITests: XCTestCase {
         app.buttons["searchButton"].tap()
         let header = app.buttons["recentlyDeletedHeader"]
         XCTAssertTrue(header.waitForExistence(timeout: 5))
-        XCTAssertEqual(header.label, "Recently deleted (1)")
+        XCTAssertEqual(header.label, "Recently deleted")
     }
 
     @MainActor
@@ -1417,7 +1417,7 @@ final class RecipeFlowUITests: XCTestCase {
         tapBin(app.buttons["deleteButton"].firstMatch)
 
         XCTAssertTrue(header.waitForExistence(timeout: 5))
-        XCTAssertEqual(header.label, "Recently deleted (1)")
+        XCTAssertEqual(header.label, "Recently deleted")
         let deleted = app.descendants(matching: .any)["deletedRow"]
         XCTAssertFalse(deleted.exists, "it starts folded")
         snap(app, "recently-deleted-folded")

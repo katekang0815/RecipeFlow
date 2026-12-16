@@ -190,7 +190,7 @@ struct HomeView: View {
             searchFocused = false
         } label: {
             HStack(spacing: 6) {
-                Text("Recently deleted (\(deletedRecipes.count))")
+                Text("Recently deleted")
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
                     .rotationEffect(.degrees(showsDeleted ? 90 : 0))
