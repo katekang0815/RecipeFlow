@@ -13,12 +13,11 @@ RecipeFlow is a personal recipe notebook for home cooks. It solves the problem o
 
 ## Key Features
 
-- **Photo to text** - take a photo or choose one from the library, frame the recipe with a crop box, and Vision reads its text on the device, in Korean or English. Custom parsing puts step numbers back beside their text and splits the steps at those numbers, including formats such as `1.`, `(1)` and `①`. Text with no numbers gets one numbered step per line.
-- **The editor** - each section is edited in place with bold, italic, underline, highlight colors, bulleted, dashed and numbered lists, and undo. A `UITextView` wrapped for SwiftUI provides the rich text, since the iOS 17 SwiftUI text field can't.
-- **Four sections** - ingredients, steps, notes and a source link, added from a sheet at the bottom of the page. A source link accepts only web addresses (http and https), adds `https://` when it is left off, and opens when tapped.
+- **Photo to text** - take a photo or choose one from the library, frame the recipe with a crop box, and Vision reads its text on the device, in Korean or English. Custom parsing puts step numbers back beside their text and splits the steps at those numbers.
+- **The editor** - each section is edited in place with bold, italic, underline, highlight colors, bulleted, dashed and numbered lists, and undo. A `UITextView` wrapped for SwiftUI provides the rich text.
+- **Four sections** - ingredients, steps, notes and a source link, added from a sheet at the bottom of the page. A source link accepts only web addresses.
 - **The home screen** - a thumbnail grid whose pictures come from the camera or the library, search, press-and-hold card actions and swipe-to-delete. A deleted recipe moves to Recently deleted, where it can be restored for 30 days before it is removed for good.
 - **Private by design** - recipes stay on the device. There are no accounts, no analytics and no network calls.
-- **The opening screen** - a pot with its lid rattling and steam that rises and fades, drawn and animated in code, with less motion when Reduce Motion is on.
 
 ## Screens
 
