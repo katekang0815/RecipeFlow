@@ -4,11 +4,12 @@ RecipeFlow is a personal recipe notebook for home cooks. It solves the problem o
 
 ## Tech Stack
 
-- **Frontend:** Swift · SwiftUI · UIKit (rich text editing, camera, touch handling) · Canvas animation
-- **Text recognition:** Apple Vision OCR, on-device
-- **Data:** on-device only (SwiftData) - no accounts, no server, no third-party dependencies
+- **Frontend:** Swift · SwiftUI · UIKit (rich text editing, camera, touch handling) · PhotosUI (photo library) · Canvas animation
+- **Text recognition:** Apple Vision OCR, on-device, Korean and English
+- **Data:** on-device only (SwiftData) - no accounts, no server, no network calls, no third-party dependencies
 - **Testing:** Swift Testing (unit tests) · XCTest / XCUITest (UI tests)
-- **Platform:** iOS 17+ · built with Xcode
+- **Platform:** iOS 17+ · iPhone, portrait · built with Xcode
+- **Web pages:** the privacy policy and support page in `docs/`, served by GitHub Pages
 
 ## Key Features
 
