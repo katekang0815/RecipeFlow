@@ -1,6 +1,6 @@
 # RecipeFlow
 
-RecipeFlow is a personal iOS recipe app for keeping recipes from photos and pasted text in one place, each with a link back to its source if you add one. Take a photo of a recipe or choose one from your library, and the app reads its text on the device, in Korean or English. Each recipe has its own ingredients, steps, notes and source link, which you can edit right on the page.
+RecipeFlow is a personal recipe notebook for home cooks. It solves the problem of recipes scattered across screenshots, photos, notes and browser tabs: the user keeps each recipe in one place, with ingredients, steps, notes and the source link, and can search them. Text from a photo of a recipe can be read into the recipe so it does not need to be retyped.
 
 ## Tech Stack
 
