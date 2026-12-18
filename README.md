@@ -23,15 +23,9 @@ RecipeFlow is a personal recipe notebook for home cooks. It solves the problem o
 ## Screens
 
 <p align="center">
-  <img src="docs/screenshots/home.jpg" alt="My Recipes: a grid of recipe thumbnails with the Add a thumbnail pop-up open" width="280">
+  <img src="docs/screenshots/home.jpg" alt="My Recipes: a grid of recipe thumbnails with the Add a thumbnail pop-up open" width="250">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/add-notes.jpg" alt="A recipe page with ingredients, numbered steps and the Add notes pop-up open" width="280">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/new-recipe.jpg" alt="A new recipe with the sections sheet: Ingredients, Steps, Notes and Source link, each with an icon" width="250">
+  <img src="docs/screenshots/sections-sheet.jpg" alt="A recipe with ingredients, numbered steps and the sections sheet open: Ingredients, Steps, Notes and Source link, each with a vegetable icon" width="250">
   &nbsp;&nbsp;
-  <img src="docs/screenshots/sections-sheet.jpg" alt="A recipe with ingredients and the sections sheet open from the plus button" width="250">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/search-delete.jpg" alt="The search list of recipe names, with a name swiped left to show Delete" width="250">
+  <img src="docs/screenshots/search.jpg" alt="The search list of recipe names, with Recently deleted recipes that can be restored" width="250">
 </p>
